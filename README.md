@@ -17,7 +17,7 @@ It adds a dedicated sidebar view to track active quotas (5-hour and weekly limit
 ### Compatibility
 - **Editors**: Visual Studio Code, Google Antigravity Standalone IDE, Cursor, and other VS Code-compatible editors.
 - **Antigravity Extension**: Official Google Antigravity extension `1.3.0+`, AGY backend `1.2.2+`.
-- **Platforms**: Windows (with local Token Vault), macOS, Linux.
+- **Platforms**: Windows, macOS, and Linux (all with local Token Vault support).
 
 ---
 

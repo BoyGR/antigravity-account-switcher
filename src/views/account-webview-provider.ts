@@ -678,7 +678,7 @@ export class AntigravityAccountWebviewProvider
                     .saveActiveCredential(current.email, this.context)
                     .catch(() => false);
             }
-            vaultedEmails = await this.tokenVault.getVaultedEmails().catch(() => []);
+            vaultedEmails = await this.tokenVault.getInstantSwitchableEmails().catch(() => []);
         }
 
         let dbAvatars: Record<string, string> = {};
@@ -871,7 +871,7 @@ export class AntigravityAccountWebviewProvider
 
         let vaultedEmails = this.snapshot.vaultedEmails ?? [];
         if (this.tokenVault) {
-            vaultedEmails = await this.tokenVault.getVaultedEmails().catch(() => vaultedEmails);
+            vaultedEmails = await this.tokenVault.getInstantSwitchableEmails().catch(() => vaultedEmails);
         }
 
         this.snapshot = {

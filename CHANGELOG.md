@@ -2,6 +2,17 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
+## [1.4.19] - 2026-12-03
+
+### Fixed & Improved
+- **Cross-Platform Token Vault for Linux & macOS (#11)**:
+  - Enabled Token Vault instant switching on **Linux** (via GNOME Keyring / libsecret `secret-tool` using stdin + `~/.gemini/jetski-standalone-oauth-token` fallback) and **macOS** (via macOS Keychain `security` + `~/.gemini/jetski-standalone-oauth-token` fallback), alongside existing Windows Credential Manager support.
+  - Added `go-keyring-base64:` prefix normalization and flexible OAuth JSON payload handling so captured credentials swap cleanly across VS Code hub mode and Antigravity IDE on all platforms.
+- **Accurate "Instant" Badge Status (#11)**:
+  - `hasCredential()` and the webview's `vaultedEmails` list now verify that a vaulted record actually contains the credential format required for the current editor & platform (`blobBase64` for VS Code/hub mode; `blobBase64` or `ideState` for Antigravity IDE) and that `isVaultSupported` is true, preventing misleading `⚡ Instant` badges.
+
+---
+
 ## [1.4.18] - 2026-11-26
 
 ### Fixed & Improved

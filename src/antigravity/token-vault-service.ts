@@ -1,5 +1,8 @@
 import * as vscode from "vscode";
-import { execFile } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 
 import { IdeStateService, ProtobufUtils } from "./ide-state-service";
@@ -54,19 +57,69 @@ export function extractEmailFromCredentialBlob(blobBase64?: string): string | un
     try {
         const jsonText = Buffer.from(blobBase64, "base64").toString("utf-8");
         const cred = JSON.parse(jsonText);
-        if (cred?.id_token) {
-            const email = extractEmailFromJwt(cred.id_token);
+        const idToken = cred?.id_token || cred?.token?.id_token;
+        if (idToken) {
+            const email = extractEmailFromJwt(idToken);
             if (email) {
                 return email;
             }
         }
-        if (cred?.email && typeof cred.email === "string") {
-            return normalizeEmail(cred.email);
+        const rawEmail = cred?.email || cred?.account_email || cred?.token?.email;
+        if (rawEmail && typeof rawEmail === "string") {
+            return normalizeEmail(rawEmail);
         }
     } catch {
         // Ignore
     }
     return undefined;
+}
+
+function hasValidOAuthPayload(blobBase64?: string): boolean {
+    if (!blobBase64 || typeof blobBase64 !== "string") {
+        return false;
+    }
+    try {
+        const jsonText = Buffer.from(blobBase64, "base64").toString("utf-8");
+        const cred = JSON.parse(jsonText);
+        return Boolean(
+            cred?.token?.refresh_token ||
+            cred?.token?.access_token ||
+            cred?.refresh_token ||
+            cred?.access_token,
+        );
+    } catch {
+        return false;
+    }
+}
+
+function normalizeRawCredentialToBase64(rawText: string): string | null {
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+        return null;
+    }
+
+    // go-keyring prefixes non-UTF8 payloads with "go-keyring-base64:"
+    if (trimmed.startsWith("go-keyring-base64:")) {
+        const b64 = trimmed.slice("go-keyring-base64:".length).trim();
+        return b64 || null;
+    }
+
+    // Plain UTF-8 JSON credential payload
+    if (trimmed.startsWith("{")) {
+        return Buffer.from(trimmed, "utf-8").toString("base64");
+    }
+
+    // Already base64-encoded JSON
+    try {
+        const decoded = Buffer.from(trimmed, "base64").toString("utf-8").trim();
+        if (decoded.startsWith("{")) {
+            return trimmed;
+        }
+    } catch {
+        // Ignore
+    }
+
+    return Buffer.from(trimmed, "utf-8").toString("base64");
 }
 
 export function extractEmailFromIdeState(ideState?: { oauthToken?: string; userStatus?: string }): string | undefined {
@@ -152,10 +205,102 @@ export class TokenVaultService {
     }
 
     /**
-     * Token swapping currently supports Windows (Windows Credential Manager).
+     * Token swapping supports Windows (Credential Manager), macOS (Keychain + standalone token file),
+     * and Linux (libsecret/secret-tool + standalone token file).
      */
     public isSupported(): boolean {
-        return process.platform === "win32";
+        return (
+            process.platform === "win32" ||
+            process.platform === "darwin" ||
+            process.platform === "linux"
+        );
+    }
+
+    private getStandaloneTokenFilePath(): string {
+        return path.join(os.homedir(), ".gemini", "jetski-standalone-oauth-token");
+    }
+
+    private runCommandWithStdin(
+        command: string,
+        args: string[],
+        stdinContent: string,
+        timeoutMs = 10000,
+    ): Promise<boolean> {
+        return new Promise<boolean>(resolve => {
+            try {
+                const child = spawn(command, args, {
+                    stdio: ["pipe", "ignore", "ignore"],
+                });
+                let settled = false;
+                const finish = (ok: boolean) => {
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(timer);
+                        resolve(ok);
+                    }
+                };
+                const timer = setTimeout(() => {
+                    try {
+                        child.kill("SIGKILL");
+                    } catch {
+                        // Ignore
+                    }
+                    finish(false);
+                }, timeoutMs);
+
+                child.on("error", () => finish(false));
+                child.on("close", code => finish(code === 0));
+                child.stdin.on("error", () => finish(false));
+                child.stdin.write(stdinContent, "utf-8");
+                child.stdin.end();
+            } catch {
+                resolve(false);
+            }
+        });
+    }
+
+    private readStandaloneTokenFile(): {
+        userName: string;
+        blobBase64: string;
+        persist: number;
+    } | null {
+        try {
+            const tokenPath = this.getStandaloneTokenFilePath();
+            if (!fs.existsSync(tokenPath)) {
+                return null;
+            }
+            const raw = fs.readFileSync(tokenPath, "utf-8");
+            const blobBase64 = normalizeRawCredentialToBase64(raw);
+            if (!blobBase64) {
+                return null;
+            }
+            return {
+                userName: "antigravity",
+                blobBase64,
+                persist: 2,
+            };
+        } catch {
+            return null;
+        }
+    }
+
+    private writeStandaloneTokenFile(utf8Payload: string): boolean {
+        try {
+            const tokenPath = this.getStandaloneTokenFilePath();
+            const dir = path.dirname(tokenPath);
+            if (!fs.existsSync(dir)) {
+                fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+            }
+            fs.writeFileSync(tokenPath, utf8Payload, { encoding: "utf-8", mode: 0o600 });
+            try {
+                fs.chmodSync(tokenPath, 0o600);
+            } catch {
+                // Best effort
+            }
+            return true;
+        } catch {
+            return false;
+        }
     }
 
     private getVaultKey(email: string): string {
@@ -184,7 +329,8 @@ export class TokenVaultService {
     }
 
     /**
-     * Reads the current raw credential blob directly from OS Credential Store (gemini:antigravity).
+     * Reads the current raw credential blob directly from OS Credential Store (gemini:antigravity)
+     * or the standalone token file on macOS / Linux.
      */
     public async readSystemCredential(): Promise<{
         userName: string;
@@ -193,6 +339,53 @@ export class TokenVaultService {
     } | null> {
         if (!this.isSupported()) {
             return null;
+        }
+
+        if (process.platform === "darwin") {
+            try {
+                const { stdout } = await execFileAsync(
+                    "security",
+                    ["find-generic-password", "-s", TARGET_CREDENTIAL_NAME, "-w"],
+                    { timeout: 8000, maxBuffer: 4 * 1024 * 1024 },
+                );
+                const blobBase64 = normalizeRawCredentialToBase64(stdout);
+                if (blobBase64) {
+                    return {
+                        userName: "antigravity",
+                        blobBase64,
+                        persist: 2,
+                    };
+                }
+            } catch {
+                // Fall back to standalone token file
+            }
+            return this.readStandaloneTokenFile();
+        }
+
+        if (process.platform === "linux") {
+            const lookupAttempts: string[][] = [
+                ["lookup", "service", TARGET_CREDENTIAL_NAME, "username", "antigravity"],
+                ["lookup", "service", TARGET_CREDENTIAL_NAME],
+            ];
+            for (const args of lookupAttempts) {
+                try {
+                    const { stdout } = await execFileAsync("secret-tool", args, {
+                        timeout: 8000,
+                        maxBuffer: 4 * 1024 * 1024,
+                    });
+                    const blobBase64 = normalizeRawCredentialToBase64(stdout);
+                    if (blobBase64) {
+                        return {
+                            userName: "antigravity",
+                            blobBase64,
+                            persist: 2,
+                        };
+                    }
+                } catch {
+                    // Try next lookup or fall back to standalone token file
+                }
+            }
+            return this.readStandaloneTokenFile();
         }
 
         const script = `
@@ -248,7 +441,8 @@ if ([WinCredVaultInterop]::CredRead('${TARGET_CREDENTIAL_NAME}', 1, 0, [ref]$ptr
     }
 
     /**
-     * Writes a credential blob directly into OS Credential Store (gemini:antigravity).
+     * Writes a credential blob directly into OS Credential Store (gemini:antigravity)
+     * and standalone token file on macOS / Linux.
      */
     public async writeSystemCredential(
         userName: string,
@@ -257,6 +451,53 @@ if ([WinCredVaultInterop]::CredRead('${TARGET_CREDENTIAL_NAME}', 1, 0, [ref]$ptr
     ): Promise<boolean> {
         if (!this.isSupported()) {
             return false;
+        }
+
+        if (process.platform === "darwin") {
+            const utf8Payload = Buffer.from(blobBase64, "base64").toString("utf-8");
+            const accountName = userName || "antigravity";
+            let keychainOk = false;
+            try {
+                await execFileAsync(
+                    "security",
+                    [
+                        "add-generic-password",
+                        "-U",
+                        "-s",
+                        TARGET_CREDENTIAL_NAME,
+                        "-a",
+                        accountName,
+                        "-w",
+                        utf8Payload,
+                    ],
+                    { timeout: 8000 },
+                );
+                keychainOk = true;
+            } catch {
+                keychainOk = false;
+            }
+            const fileOk = this.writeStandaloneTokenFile(utf8Payload);
+            return keychainOk || fileOk;
+        }
+
+        if (process.platform === "linux") {
+            const utf8Payload = Buffer.from(blobBase64, "base64").toString("utf-8");
+            const accountName = userName || "antigravity";
+            // Pass secret via stdin to secret-tool so the token never appears in process args
+            const keyringOk = await this.runCommandWithStdin(
+                "secret-tool",
+                [
+                    "store",
+                    `--label=${TARGET_CREDENTIAL_NAME}`,
+                    "service",
+                    TARGET_CREDENTIAL_NAME,
+                    "username",
+                    accountName,
+                ],
+                utf8Payload,
+            );
+            const fileOk = this.writeStandaloneTokenFile(utf8Payload);
+            return keyringOk || fileOk;
         }
 
         const script = `
@@ -324,8 +565,12 @@ if ($success) {
 
         if (systemCred?.blobBase64) {
             const systemEmail = extractEmailFromCredentialBlob(systemCred.blobBase64);
-            // Only capture systemCred if its token payload specifically matches the target email
-            if (systemEmail && systemEmail === normalized) {
+            // Capture systemCred if its token payload matches the target email,
+            // or if no email/id_token is embedded in a valid OAuth JSON payload on POSIX
+            if (
+                (systemEmail && systemEmail === normalized) ||
+                (!systemEmail && hasValidOAuthPayload(systemCred.blobBase64))
+            ) {
                 validBlobBase64 = systemCred.blobBase64;
                 userName = systemCred.userName || "antigravity";
                 persist = systemCred.persist;
@@ -592,9 +837,14 @@ if ($success) {
     }
 
     /**
-     * Checks whether a valid, non-corrupted encrypted credential is saved in the vault for the given email.
+     * Checks whether a valid, non-corrupted encrypted credential is saved in the vault for the given email
+     * AND can actually be used for instant switching on the current platform & editor.
      */
     public async hasCredential(email: string): Promise<boolean> {
+        if (!this.isSupported()) {
+            return false;
+        }
+
         const normalized = normalizeEmail(email);
         if (!normalized) {
             return false;
@@ -605,7 +855,31 @@ if ($success) {
             return false;
         }
 
-        return Boolean(record.blobBase64 || (record.ideState?.oauthToken && record.ideState?.userStatus));
+        if (IdeStateService.isAntigravityIde()) {
+            return Boolean(record.blobBase64 || (record.ideState?.oauthToken && record.ideState?.userStatus));
+        }
+
+        // In VS Code / Cursor (hub mode), applyCredential requires blobBase64
+        return Boolean(record.blobBase64);
+    }
+
+    /**
+     * Returns only the vaulted emails that are actually eligible for instant switching
+     * on the current platform and editor.
+     */
+    public async getInstantSwitchableEmails(): Promise<string[]> {
+        if (!this.isSupported()) {
+            return [];
+        }
+
+        const emails = await this.getVaultedEmails();
+        const eligible: string[] = [];
+        for (const email of emails) {
+            if (await this.hasCredential(email).catch(() => false)) {
+                eligible.push(email);
+            }
+        }
+        return eligible;
     }
 
     /**

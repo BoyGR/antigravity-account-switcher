@@ -3663,6 +3663,7 @@
                                             }
 
                                             ${
+                                                state.isVaultSupported !== false &&
                                                 state.vaultedEmails?.includes(normalizeEmail(state.current.email))
                                                     ? `
                                                         <span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">
@@ -4144,6 +4145,7 @@
                                         }
 
                                         ${
+                                            state.isVaultSupported !== false &&
                                             state.vaultedEmails?.includes(normalizeEmail(account.email))
                                                 ? `
                                                     <span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">
@@ -5007,7 +5009,7 @@
                         <!-- Tier 2: Badges Row -->
                         <div class="matrix-badges-row">
                             ${renderPlanBadge(isActive ? (state.current || account) : account)}
-                            ${state.vaultedEmails?.includes(normalizeEmail(account.email)) ? `<span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">⚡ ${escapeHtml(t("instantBadge"))}</span>` : ""}
+                            ${state.isVaultSupported !== false && state.vaultedEmails?.includes(normalizeEmail(account.email)) ? `<span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">⚡ ${escapeHtml(t("instantBadge"))}</span>` : ""}
                             ${localLabel ? `<span class="account-label">${escapeHtml(localLabel)}</span>` : ""}
                             ${account.group ? `<span class="group-pill" title="Group: ${escapeHtml(account.group)}">🏷️ ${escapeHtml(account.group)}</span>` : ""}
                         </div>
