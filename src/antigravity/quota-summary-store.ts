@@ -141,6 +141,10 @@ export async function saveManagedAccountUsageSnapshot(
                         ),
                 }),
             ),
+
+        models: Array.isArray(snapshot.models)
+            ? snapshot.models.map(m => ({ ...m }))
+            : undefined,
     };
 
     state.accounts[

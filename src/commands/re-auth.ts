@@ -18,7 +18,7 @@ export function registerReAuthCommand(
     const disposable =
         vscode.commands.registerCommand(
             COMMAND_ID,
-            async () => {
+            async (options?: { skipConfirm?: boolean }) => {
                 const output =
                     vscode.window.createOutputChannel(
                         OUTPUT_CHANNEL
@@ -96,30 +96,32 @@ export function registerReAuthCommand(
                     // Explicit confirmation
                     // ================================================
 
-                    const confirmation =
-                        await vscode.window.showWarningMessage(
-                            "Re-authenticate the active Antigravity Google session? " +
-                                "Antigravity may open your browser or Google account chooser, " +
-                                "and the active Antigravity account may change.",
-                            {
-                                modal: true,
-                                detail:
-                                    "No credentials will be copied or stored by Antigravity Account Switcher. " +
-                                    "This uses Antigravity's own Login backend."
-                            },
+                    if (!options?.skipConfirm) {
+                        const confirmation =
+                            await vscode.window.showWarningMessage(
+                                "Re-authenticate the active Antigravity Google session? " +
+                                    "Antigravity may open your browser or Google account chooser, " +
+                                    "and the active Antigravity account may change.",
+                                {
+                                    modal: true,
+                                    detail:
+                                        "No credentials will be copied or stored by Antigravity Account Switcher. " +
+                                        "This uses Antigravity's own Login backend."
+                                },
+                                "Start Re-auth"
+                            );
+
+                        if (
+                            confirmation !==
                             "Start Re-auth"
-                        );
+                        ) {
+                            output.appendLine("");
+                            output.appendLine(
+                                "Cancelled by user."
+                            );
 
-                    if (
-                        confirmation !==
-                        "Start Re-auth"
-                    ) {
-                        output.appendLine("");
-                        output.appendLine(
-                            "Cancelled by user."
-                        );
-
-                        return;
+                            return;
+                        }
                     }
 
                     output.appendLine("");

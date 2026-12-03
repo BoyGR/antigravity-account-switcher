@@ -18,7 +18,7 @@ export function registerSignOutCommand(
     const disposable =
         vscode.commands.registerCommand(
             COMMAND_ID,
-            async () => {
+            async (options?: { skipConfirm?: boolean }) => {
                 const output =
                     vscode.window.createOutputChannel(
                         OUTPUT_CHANNEL
@@ -88,25 +88,27 @@ export function registerSignOutCommand(
                     // Explicit confirmation
                     // ================================================
 
-                    const confirmation =
-                        await vscode.window.showWarningMessage(
-                            "Sign out from the active Antigravity Google session?",
-                            {
-                                modal: true,
-                                detail:
-                                    "This calls Antigravity's own AuthLogout backend. " +
-                                    "You may need to sign in again afterward."
-                            },
-                            "Sign Out"
-                        );
+                    if (!options?.skipConfirm) {
+                        const confirmation =
+                            await vscode.window.showWarningMessage(
+                                "Sign out from the active Antigravity Google session?",
+                                {
+                                    modal: true,
+                                    detail:
+                                        "This calls Antigravity's own AuthLogout backend. " +
+                                        "You may need to sign in again afterward."
+                                },
+                                "Sign Out"
+                            );
 
-                    if (confirmation !== "Sign Out") {
-                        output.appendLine("");
-                        output.appendLine(
-                            "Cancelled by user."
-                        );
+                        if (confirmation !== "Sign Out") {
+                            output.appendLine("");
+                            output.appendLine(
+                                "Cancelled by user."
+                            );
 
-                        return;
+                            return;
+                        }
                     }
 
                     output.appendLine("");

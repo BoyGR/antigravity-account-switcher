@@ -38,6 +38,7 @@ export interface SwitchAccountOptions {
     enableInstantSwitch?: boolean;
     cancellationToken?: vscode.CancellationToken;
     extensionContext?: vscode.ExtensionContext;
+    skipConfirm?: boolean;
 }
 
 function normalizeEmail(email: string): string {
@@ -255,21 +256,23 @@ export async function switchAntigravityAccount(
                     // Update OS Credential Manager as well for consistency with CLI / external tools
                     await options.tokenVault.applyCredential(target).catch(() => false);
 
-                    const confirm = await vscode.window.showInformationMessage(
-                        `Switch Antigravity IDE to ${target}?\n\nPlease ensure no AI chat response is actively generating. Antigravity IDE will close gracefully to preserve conversation history, then restart with the new account.`,
-                        { modal: true },
-                        "Switch & Restart",
-                    );
+                    if (!options?.skipConfirm) {
+                        const confirm = await vscode.window.showInformationMessage(
+                            `Switch Antigravity IDE to ${target}?\n\nPlease ensure no AI chat response is actively generating. Antigravity IDE will close gracefully to preserve conversation history, then restart with the new account.`,
+                            { modal: true },
+                            "Switch & Restart",
+                        );
 
-                    if (confirm !== "Switch & Restart") {
-                        return {
-                            targetEmail: target,
-                            beforeEmail,
-                            afterEmail: beforeEmail,
-                            changed: false,
-                            verified: false,
-                            swappedInstantly: false,
-                        };
+                        if (confirm !== "Switch & Restart") {
+                            return {
+                                targetEmail: target,
+                                beforeEmail,
+                                afterEmail: beforeEmail,
+                                changed: false,
+                                verified: false,
+                                swappedInstantly: false,
+                            };
+                        }
                     }
 
                     const targetPic =

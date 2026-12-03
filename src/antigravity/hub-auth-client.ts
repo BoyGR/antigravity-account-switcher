@@ -1902,6 +1902,13 @@ export interface AntigravityQuotaSummaryGroup {
     buckets: AntigravityQuotaSummaryBucket[];
 }
 
+export interface AntigravityPerModelQuotaItem {
+    label: string;
+    modelId?: string;
+    remainingFraction?: number;
+    resetTime?: string;
+}
+
 export interface AntigravityQuotaSummarySnapshot {
     fetchedAt: string;
 
@@ -1910,6 +1917,8 @@ export interface AntigravityQuotaSummarySnapshot {
     buckets: AntigravityQuotaSummaryBucket[];
 
     groups: AntigravityQuotaSummaryGroup[];
+
+    models?: AntigravityPerModelQuotaItem[];
 }
 
 function normalizeQuotaSummaryString(
@@ -2010,6 +2019,48 @@ function normalizeQuotaSummaryBucket(
     };
 }
 
+async function fetchPerModelQuotasFromUserStatus(
+    session: AntigravityBackendSession,
+): Promise<AntigravityPerModelQuotaItem[]> {
+    try {
+        const response = await invokeConnectJson<AntigravityQuotaGetUserStatusResponse>(
+            session.lsPort,
+            "GetUserStatus",
+            session.csrfToken,
+            {},
+        );
+        const configs = Array.isArray(response.userStatus?.cascadeModelConfigData?.clientModelConfigs)
+            ? response.userStatus!.cascadeModelConfigData!.clientModelConfigs!
+            : [];
+
+        const items: AntigravityPerModelQuotaItem[] = [];
+        for (let i = 0; i < configs.length; i += 1) {
+            const config = configs[i];
+            if (!config || !config.quotaInfo) {
+                continue;
+            }
+            const label =
+                safeExtractString(config.label) ||
+                safeExtractString(config.modelId) ||
+                `Model ${i + 1}`;
+            const remainingFraction =
+                typeof config.quotaInfo.remainingFraction === "number" &&
+                Number.isFinite(config.quotaInfo.remainingFraction)
+                    ? config.quotaInfo.remainingFraction
+                    : undefined;
+            items.push({
+                label,
+                modelId: safeExtractString(config.modelId),
+                remainingFraction,
+                resetTime: normalizeAntigravityTimestamp(config.quotaInfo.resetTime),
+            });
+        }
+        return items;
+    } catch {
+        return [];
+    }
+}
+
 async function getAntigravityQuotaSummaryFromUserStatus(
     session: AntigravityBackendSession,
 ): Promise<AntigravityQuotaSummarySnapshot> {
@@ -2077,11 +2128,19 @@ async function getAntigravityQuotaSummaryFromUserStatus(
         safeExtractString(userStatus.userTier?.id) ||
         "Standard Quota";
 
+    const models: AntigravityPerModelQuotaItem[] = buckets.map(b => ({
+        label: b.displayName || b.bucketId || "Model",
+        modelId: b.bucketId,
+        remainingFraction: b.remainingFraction,
+        resetTime: b.resetTime,
+    }));
+
     return {
         fetchedAt: new Date().toISOString(),
         description,
         buckets,
         groups,
+        models,
     };
 }
 
@@ -2098,6 +2157,8 @@ export async function getAntigravityQuotaSummary(
             );
         }
     }
+
+    const perModelPromise = fetchPerModelQuotasFromUserStatus(session);
 
     let envelope: AntigravityQuotaSummaryEnvelope | undefined;
     try {
@@ -2209,6 +2270,8 @@ export async function getAntigravityQuotaSummary(
                   })
                 : groups.flatMap(group => group.buckets);
 
+        const models = await perModelPromise.catch(() => []);
+
         return {
             fetchedAt:
                 new Date().toISOString(),
@@ -2221,5 +2284,7 @@ export async function getAntigravityQuotaSummary(
             buckets: effectiveBuckets,
 
             groups,
+
+            models: models.length > 0 ? models : undefined,
         };
     }

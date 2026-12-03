@@ -27,6 +27,7 @@ import {
     getAntigravityCurrentAccount,
     getAntigravityQuotaSummary,
 } from "../antigravity/hub-auth-client";
+import { attachDetectedImageQuota } from "../antigravity/image-quota-detector";
 import {
     AntigravityHubStatus,
     inspectAntigravityHub,
@@ -605,10 +606,11 @@ export class AntigravityAccountWebviewProvider
                  *
                  * No account switching is performed here.
                  */
-                usage =
-                    await getAntigravityQuotaSummary(
-                        true,
-                    );
+                usage = await attachDetectedImageQuota(
+                    this.context,
+                    current.email,
+                    await getAntigravityQuotaSummary(true),
+                );
 
                 const normalizedCurrentEmail =
                     current.email
@@ -987,6 +989,7 @@ export class AntigravityAccountWebviewProvider
             case "addAccount":
                 await this.executeAndRefresh(
                     "boygr.antigravityAccountSwitcher.addAccount",
+                    { skipConfirm: true },
                 );
                 return;
 
@@ -999,19 +1002,21 @@ export class AntigravityAccountWebviewProvider
             case "reauth":
                 await this.executeAndRefresh(
                     "boygr.antigravityAccountSwitcher.reAuth",
+                    { skipConfirm: true },
                 );
                 return;
 
             case "signout":
                 await this.executeAndRefresh(
                     "boygr.antigravityAccountSwitcher.signOut",
+                    { skipConfirm: true },
                 );
                 return;
 
             case "switchAccount":
                 await this.executeAndRefresh(
                     "boygr.antigravityAccountSwitcher.switchAccount",
-                    message.account,
+                    { ...message.account, skipConfirm: true },
                 );
                 return;
 

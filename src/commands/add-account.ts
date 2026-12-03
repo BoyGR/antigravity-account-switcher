@@ -15,11 +15,12 @@ export function registerAddAccountCommand(
     const disposable =
         vscode.commands.registerCommand(
             ADD_ACCOUNT_COMMAND_ID,
-            async () => {
+            async (options?: { skipConfirm?: boolean }) => {
                 try {
                     await addOrSwitchGoogleAccount(
                         context,
                         tokenVault,
+                        options,
                     );
 
                     await vscode.commands.executeCommand(

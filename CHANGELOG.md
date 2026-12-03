@@ -2,14 +2,24 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
-## [1.4.19] - 2026-12-03
+## [1.5.0] - 2026-12-03
 
-### Fixed & Improved
+### Added & Improved
 - **Cross-Platform Token Vault for Linux & macOS (#11)**:
   - Enabled Token Vault instant switching on **Linux** (via GNOME Keyring / libsecret `secret-tool` using stdin + `~/.gemini/jetski-standalone-oauth-token` fallback) and **macOS** (via macOS Keychain `security` + `~/.gemini/jetski-standalone-oauth-token` fallback), alongside existing Windows Credential Manager support.
   - Added `go-keyring-base64:` prefix normalization and flexible OAuth JSON payload handling so captured credentials swap cleanly across VS Code hub mode and Antigravity IDE on all platforms.
-- **Accurate "Instant" Badge Status (#11)**:
-  - `hasCredential()` and the webview's `vaultedEmails` list now verify that a vaulted record actually contains the credential format required for the current editor & platform (`blobBase64` for VS Code/hub mode; `blobBase64` or `ideState` for Antigravity IDE) and that `isVaultSupported` is true, preventing misleading `⚡ Instant` badges.
+- **Unified In-Webview Confirmation Modals**:
+  - Replaced native OS/VS Code modal popups for **Add Google Account**, **Direct Google Sign-In ToS Notice**, **Sign Out**, **Re-authenticate**, and **Switch Account** with sleek custom dark in-webview dialogs matching the Activity Bar theme.
+  - Fixed the `Clear Token Vault` modal confirm button label.
+- **Refined Account Card UI & Crisp SVG Icons**:
+  - Replaced generic emoji badges (`⚡`, `⭐`, `🏷️`, `⚠️`, status dot) with clean, native-IDE inline SVG icons.
+  - Moved the Current Account badge row (`Plan`, `Instant`, `Connected`, `Group`) cleanly beneath the avatar & identity header and left-aligned the `Re-auth` / `Sign out` action row.
+  - Removed the redundant `Active now` pill on Saved Accounts where the `Active` badge already appears beneath the avatar.
+  - Scoped inline label editing (`Current account` vs `Saved accounts`) so editing an account label under *Saved accounts* keeps the input right in place instead of jumping focus up to *Current account*.
+- **Accurate "Instant" Badge & Dynamic Image Generator 429 Quota Detection (#11)**:
+  - `hasCredential()` and the webview's `vaultedEmails` list now verify that a vaulted record actually contains the credential format required for the current editor & platform (`blobBase64` for VS Code/hub mode; `blobBase64` or `ideState` for Antigravity IDE) and that `isVaultSupported` is true.
+  - Automatically detects recent HTTP 429 `image generation quota exceeded` responses (and their exact reset countdowns) from local Antigravity transcripts, dynamically displaying **Image Generator** status (`Resets in ...` / `Available`) right inside the **Gemini** quota card scoped per account.
+  - Added an info (`ⓘ`) button next to **Gemini** and **Claude + GPT** usage headers that opens a detailed per-model quota breakdown popover listing every individual model (e.g. Gemini 4 Neon/Carbon/Argon/Hydrogen, Orchestrator, Gemini 3.8 Flash, Claude, GPT) with remaining percentage and reset countdown.
 
 ---
 

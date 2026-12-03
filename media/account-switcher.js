@@ -96,6 +96,9 @@
         editingEmail:
             null,
 
+        editingScope:
+            null,
+
         editValue:
             "",
 
@@ -134,6 +137,18 @@
 
         clearVaultConfirmOpen:
             false,
+
+        addAccountStep:
+            null,
+
+        signoutConfirmOpen:
+            false,
+
+        reauthConfirmOpen:
+            false,
+
+        modelInfoPopover:
+            null,
     };
 
 
@@ -1628,6 +1643,34 @@
                     <path d="M8 2.5l1.8 3.6 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
                 </svg>
             `,
+
+            connected: `
+                <svg ${common}>
+                    <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.3"/>
+                    <path d="m5.5 8.1 1.7 1.7 3.4-3.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            `,
+
+            tag: `
+                <svg ${common}>
+                    <path d="M2.5 7.5V3.5a1 1 0 0 1 1-1h4l6 6a1 1 0 0 1 0 1.4l-3.6 3.6a1 1 0 0 1-1.4 0l-6-6Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+                    <circle cx="5.5" cy="5.5" r="1" fill="currentColor"/>
+                </svg>
+            `,
+
+            warning: `
+                <svg ${common}>
+                    <path d="M8 2.4 14 13H2L8 2.4Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+                    <path d="M8 6.4v2.8M8 11.2h.01" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                </svg>
+            `,
+
+            info: `
+                <svg ${common}>
+                    <circle cx="8" cy="8" r="5.75" stroke="currentColor" stroke-width="1.25"/>
+                    <path d="M8 7.2v3.6M8 5.2h.01" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                </svg>
+            `,
         };
 
         return icons[name] || "";
@@ -2557,7 +2600,7 @@
             }
             return `
                 <span class="plan-pill ${escapeHtml(info.className)}" title="${escapeHtml(`Plan: ${info.name}`)}">
-                    <span class="plan-icon" aria-hidden="true">${info.icon}</span>
+                    ${icon("star", "pill-icon")}
                     <span class="plan-text">${escapeHtml(info.name)}</span>
                 </span>
             `;
@@ -3275,10 +3318,18 @@
                             .resetPrefix ||
                         "";
 
-                    element.textContent =
-                        reset
-                            ? prefix + reset
-                            : "";
+                    const doneText =
+                        element.dataset.resetDoneText || "";
+
+                    if (reset) {
+                        element.textContent = prefix + reset;
+                        element.classList.remove("is-available");
+                    } else if (doneText) {
+                        element.textContent = doneText;
+                        element.classList.add("is-available");
+                    } else {
+                        element.textContent = "";
+                    }
                 }
             );
 
@@ -3555,6 +3606,7 @@
 
         const editing =
             managed &&
+            ui.editingScope === "current" &&
             normalizeEmail(
                 ui.editingEmail
             ) ===
@@ -3568,7 +3620,7 @@
 
         const connectionStatus = `
             <span class="connection-state inline ${checking ? "checking" : ""}">
-                <span class="status-dot"></span>
+                ${checking ? `<span class="status-dot"></span>` : icon("connected", "pill-icon")}
 
                 ${
                     escapeHtml(
@@ -3630,6 +3682,7 @@
                                                                 type="button"
                                                                 class="edit-icon"
                                                                 data-action="edit-label"
+                                                                data-scope="current"
                                                                 data-email="${escapeHtml(managed.email)}"
                                                                 title="${escapeHtml(t("editLabel"))}"
                                                                 aria-label="${escapeHtml(t("editLabel"))}"
@@ -3649,46 +3702,55 @@
                                         >
                                             ${escapeHtml(state.current.email)}
                                         </div>
-
-                                        <div class="saved-badges-row current-badges-row">
-                                            ${renderPlanBadge(managed?.plan ? managed : state.current)}
-                                            ${
-                                                isGoogleVerificationRequired(state.usageError)
-                                                    ? `
-                                                        <span class="verification-badge-pill" title="${escapeHtml(t("verificationRequiredSubtitle"))}">
-                                                            ⚠️ ${escapeHtml(t("needsVerification"))}
-                                                        </span>
-                                                    `
-                                                    : ""
-                                            }
-
-                                            ${
-                                                state.isVaultSupported !== false &&
-                                                state.vaultedEmails?.includes(normalizeEmail(state.current.email))
-                                                    ? `
-                                                        <span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">
-                                                            ⚡ ${escapeHtml(t("instantBadge"))}
-                                                        </span>
-                                                    `
-                                                    : ""
-                                            }
-
-                                            ${
-                                                managed?.group
-                                                    ? `
-                                                        <span class="group-pill" title="Group: ${escapeHtml(managed.group)}">
-                                                            🏷️ ${escapeHtml(managed.group)}
-                                                        </span>
-                                                    `
-                                                    : ""
-                                            }
-
-                                            ${connectionStatus}
-                                        </div>
                                     `
                             }
                         </div>
                     </div>
+
+                    ${
+                        !(managed && editing)
+                            ? `
+                                <div class="saved-badges-row current-badges-row">
+                                    ${renderPlanBadge(managed?.plan ? managed : state.current)}
+                                    ${
+                                        isGoogleVerificationRequired(state.usageError)
+                                            ? `
+                                                <span class="verification-badge-pill" title="${escapeHtml(t("verificationRequiredSubtitle"))}">
+                                                    ${icon("warning", "pill-icon")}
+                                                    <span>${escapeHtml(t("needsVerification"))}</span>
+                                                </span>
+                                            `
+                                            : ""
+                                    }
+
+                                    ${
+                                        state.isVaultSupported !== false &&
+                                        state.vaultedEmails?.includes(normalizeEmail(state.current.email))
+                                            ? `
+                                                <span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">
+                                                    ${icon("key", "pill-icon")}
+                                                    <span>${escapeHtml(t("instantBadge"))}</span>
+                                                </span>
+                                            `
+                                            : ""
+                                    }
+
+                                    ${
+                                        managed?.group
+                                            ? `
+                                                <span class="group-pill" title="Group: ${escapeHtml(managed.group)}">
+                                                    ${icon("tag", "pill-icon")}
+                                                    <span>${escapeHtml(managed.group)}</span>
+                                                </span>
+                                            `
+                                            : ""
+                                    }
+
+                                    ${connectionStatus}
+                                </div>
+                            `
+                            : ""
+                    }
 
                     <div class="action-row">
                         <button
@@ -3779,7 +3841,9 @@
 
     function renderSavedFamilyUsage(
         label,
-        group
+        group,
+        familyModels = [],
+        familyKey = ""
     ) {
         if (!group) {
             return "";
@@ -3850,30 +3914,122 @@
             `;
         };
 
+        const otherBuckets = (Array.isArray(group.buckets) ? group.buckets : []).filter(
+            b => {
+                if (!b || b.disabled) return false;
+                const w = String(b.window || "").toLowerCase();
+                return w !== "weekly" && w !== "5h";
+            }
+        );
+
+        const metricRows = [];
+        if (weekly) {
+            metricRows.push(
+                renderSavedQuotaPair(
+                    t("weeklyShort"),
+                    weekly,
+                    weeklyReset,
+                    "saved-weekly-reset"
+                )
+            );
+        }
+        if (fiveHour) {
+            metricRows.push(
+                renderSavedQuotaPair(
+                    t("fiveHourShort"),
+                    fiveHour,
+                    fiveHourReset,
+                    "saved-five-hour-reset"
+                )
+            );
+        }
+        for (const extraBucket of otherBuckets) {
+            const rawWin = String(extraBucket.window || "").toLowerCase();
+            const isImageGen =
+                rawWin === "image-generator" ||
+                String(extraBucket.bucketId || "").toLowerCase().includes("image-generator");
+            const winLabel =
+                extraBucket.displayName ||
+                (rawWin && rawWin !== "standard" ? String(extraBucket.window) : "Limit");
+            const extraReset = formatResetTime(extraBucket.resetTime);
+
+            if (isImageGen) {
+                metricRows.push(`
+                    <div class="saved-quota-pair">
+                        <div class="saved-usage-metric">
+                            <span class="saved-usage-metric-label">
+                                ${escapeHtml(winLabel)}
+                            </span>
+                        </div>
+
+                        ${
+                            extraReset
+                                ? `
+                                    <div
+                                        class="saved-quota-reset saved-extra-reset"
+                                        data-reset-at="${escapeHtml(extraBucket.resetTime || "")}"
+                                        data-reset-prefix=""
+                                        data-reset-done-text="Available"
+                                    >
+                                        ${escapeHtml(extraReset)}
+                                    </div>
+                                `
+                                : `
+                                    <div class="saved-quota-reset saved-extra-reset is-available">
+                                        Available
+                                    </div>
+                                `
+                        }
+                    </div>
+                `);
+                continue;
+            }
+
+            metricRows.push(
+                renderSavedQuotaPair(
+                    winLabel,
+                    extraBucket,
+                    extraReset,
+                    "saved-extra-reset"
+                )
+            );
+        }
+
+        if (metricRows.length === 0) {
+            return "";
+        }
+
+        const hasModels = Array.isArray(familyModels) && familyModels.length > 0;
+        const modelsJson = hasModels
+            ? encodeURIComponent(JSON.stringify({ title: label, models: familyModels }))
+            : "";
+
         return `
             <div class="saved-usage-family-column">
-                <div class="saved-usage-family">
-                    ${escapeHtml(label)}
+                <div class="saved-usage-family-header">
+                    <div class="saved-usage-family" title="${escapeHtml(label)}">
+                        ${escapeHtml(label)}
+                    </div>
+                    ${
+                        hasModels
+                            ? `
+                                <button
+                                    type="button"
+                                    class="family-info-btn"
+                                    data-action="open-model-info"
+                                    data-models="${escapeHtml(modelsJson)}"
+                                    title="${escapeHtml(`View all ${familyModels.length} ${label} model quotas`)}"
+                                    aria-label="${escapeHtml(`View all ${familyModels.length} ${label} model quotas`)}"
+                                >
+                                    ${icon("info", "family-info-icon")}
+                                </button>
+                            `
+                            : ""
+                    }
                 </div>
 
                 <div class="saved-usage-metrics">
-                    ${
-                        renderSavedQuotaPair(
-                            t("weeklyShort"),
-                            weekly,
-                            weeklyReset,
-                            "saved-weekly-reset"
-                        )
-                    }
-
-                    ${
-                        renderSavedQuotaPair(
-                            t("fiveHourShort"),
-                            fiveHour,
-                            fiveHourReset,
-                            "saved-five-hour-reset"
-                        )
-                    }
+                    ${metricRows.join("")}
                 </div>
             </div>
         `;
@@ -3884,6 +4040,8 @@
         if (!snapshot) {
             return "";
         }
+
+        const allGroups = Array.isArray(snapshot.groups) ? snapshot.groups : [];
 
         const gemini =
             snapshotGroup(
@@ -3897,7 +4055,7 @@
                 name =>
                     name.includes("gemini") &&
                     Boolean(snapshotBucket(
-                        (snapshot?.groups || []).find(g => String(g.displayName || "").toLowerCase() === name),
+                        allGroups.find(g => String(g.displayName || "").toLowerCase() === name),
                         "5h"
                     ))
             ) ||
@@ -3921,30 +4079,61 @@
                     )
             );
 
+        const extraGroups = allGroups.filter(
+            g => g && g !== gemini && g !== claudeGpt && Array.isArray(g.buckets) && g.buckets.some(b => b && !b.disabled)
+        );
+
+        // Also check ungrouped buckets for image generator limits (only if not already inside Gemini or another group)
+        const alreadyRenderedImage =
+            [gemini, claudeGpt, ...extraGroups].some(g =>
+                Array.isArray(g?.buckets) &&
+                g.buckets.some(b => /image|imagen|banana/i.test(`${b?.bucketId || ""} ${b?.displayName || ""} ${b?.window || ""}`))
+            );
+        if (!alreadyRenderedImage && Array.isArray(snapshot.buckets)) {
+            const imageBuckets = snapshot.buckets.filter(b => {
+                if (!b || b.disabled) return false;
+                const text = `${b.groupDisplayName || ""} ${b.displayName || ""} ${b.bucketId || ""}`;
+                return /image|imagen|banana/i.test(text);
+            });
+            if (imageBuckets.length > 0) {
+                extraGroups.push({
+                    displayName: imageBuckets[0].groupDisplayName || "Image Generator",
+                    buckets: imageBuckets,
+                });
+            }
+        }
+
         if (
             !gemini &&
-            !claudeGpt
+            !claudeGpt &&
+            extraGroups.length === 0
         ) {
             return "";
         }
 
-        return `
-            <div class="saved-usage-summary">
-                ${
-                    renderSavedFamilyUsage(
-                        "Gemini",
-                        gemini
-                    )
-                }
+        const allModels = Array.isArray(snapshot.models) ? snapshot.models : [];
+        const isClaudeOrGptModel = m => /claude|gpt|\bo[134]\b|anthropic|openai/i.test(`${m?.label || ""} ${m?.modelId || ""}`);
+        const claudeGptModels = allModels.filter(isClaudeOrGptModel);
+        const geminiModels = allModels.filter(m => !isClaudeOrGptModel(m));
 
-                ${
-                    renderSavedFamilyUsage(
-                        "Claude + GPT",
-                        claudeGpt
-                    )
-                }
-            </div>
-        `;
+        const primaryHtml = (gemini || claudeGpt)
+            ? `
+                <div class="saved-usage-summary">
+                    ${renderSavedFamilyUsage("Gemini", gemini, geminiModels, "gemini")}
+                    ${renderSavedFamilyUsage("Claude + GPT", claudeGpt, claudeGptModels, "claude-gpt")}
+                </div>
+            `
+            : "";
+
+        const extraHtml = extraGroups.length > 0
+            ? `
+                <div class="saved-usage-summary saved-usage-extra-groups">
+                    ${extraGroups.map(g => renderSavedFamilyUsage(g.displayName || "Other", g)).join("")}
+                </div>
+            `
+            : "";
+
+        return `${primaryHtml}${extraHtml}`;
     }
     function renderSavedAccount(
         account
@@ -3963,6 +4152,7 @@
             ) === currentEmail;
 
         const editing =
+            ui.editingScope === "saved" &&
             normalizeEmail(
                 ui.editingEmail
             ) ===
@@ -3996,7 +4186,7 @@
                 : "";
 
         const lastUsedText = isActive
-            ? (t("activeNow") || "Active now")
+            ? ""
             : (account.lastSeenAt ? formatRelativeTime(account.lastSeenAt) : "");
 
         const tooltipParts = [];
@@ -4102,6 +4292,7 @@
                                             type="button"
                                             class="edit-icon"
                                             data-action="edit-label"
+                                            data-scope="saved"
                                             data-email="${escapeHtml(account.email)}"
                                             title="${escapeHtml(t("editLabel"))}"
                                             aria-label="${escapeHtml(t("editLabel"))}"
@@ -4138,7 +4329,8 @@
                                             isActive && isGoogleVerificationRequired(state.usageError)
                                                 ? `
                                                     <span class="verification-badge-pill" title="${escapeHtml(t("verificationRequiredSubtitle"))}">
-                                                        ⚠️ ${escapeHtml(t("needsVerification"))}
+                                                        ${icon("warning", "pill-icon")}
+                                                        <span>${escapeHtml(t("needsVerification"))}</span>
                                                     </span>
                                                 `
                                                 : ""
@@ -4149,7 +4341,8 @@
                                             state.vaultedEmails?.includes(normalizeEmail(account.email))
                                                 ? `
                                                     <span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">
-                                                        ⚡ ${escapeHtml(t("instantBadge"))}
+                                                        ${icon("key", "pill-icon")}
+                                                        <span>${escapeHtml(t("instantBadge"))}</span>
                                                     </span>
                                                 `
                                                 : ""
@@ -4159,7 +4352,8 @@
                                             account.group
                                                 ? `
                                                     <span class="group-pill" title="Group: ${escapeHtml(account.group)}">
-                                                        🏷️ ${escapeHtml(account.group)}
+                                                        ${icon("tag", "pill-icon")}
+                                                        <span>${escapeHtml(account.group)}</span>
                                                     </span>
                                                 `
                                                 : ""
@@ -4916,15 +5110,25 @@
                 for (const b of buckets) {
                     const id = (b.displayName || b.bucketId || "").toLowerCase();
                     const win = (b.window || b.description || "").toLowerCase();
-                    const is5h = win === "5h" || id.includes("5-hour") || id.includes("5h") || win.includes("5 hour") || win.includes("5h");
-                    const isWeekly = win === "weekly" || id.includes("week") || win.includes("week") || win.includes("7 day");
+                    const isImageGen = win === "image-generator" || id.includes("image generator") || id.includes("image-generator");
+                    const is5h = !isImageGen && (win === "5h" || id.includes("5-hour") || id.includes("5h") || win.includes("5 hour") || win.includes("5h"));
+                    const isWeekly = !isImageGen && (win === "weekly" || id.includes("week") || win.includes("week") || win.includes("7 day"));
 
                     if (typeof b.remainingFraction === "number" && !b.disabled) {
                         const effFrac = getEffectiveRemainingFraction(b);
                         const pct = typeof effFrac === "number" ? Math.max(0, Math.min(100, Math.round(effFrac * 100))) : null;
                         const resetStr = b.resetTime ? formatResetTime(b.resetTime) : "";
 
-                        if (is5h) {
+                        if (isImageGen) {
+                            if (resetStr) {
+                                extraModelQuotas.push({
+                                    label: b.displayName || "Image Generator",
+                                    pct: null,
+                                    resetStr,
+                                    hidePct: true,
+                                });
+                            }
+                        } else if (is5h) {
                             if (fiveHourPct === null || (typeof pct === "number" && pct < fiveHourPct)) {
                                 fiveHourPct = pct;
                                 fiveHourReset = resetStr;
@@ -5009,9 +5213,9 @@
                         <!-- Tier 2: Badges Row -->
                         <div class="matrix-badges-row">
                             ${renderPlanBadge(isActive ? (state.current || account) : account)}
-                            ${state.isVaultSupported !== false && state.vaultedEmails?.includes(normalizeEmail(account.email)) ? `<span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">⚡ ${escapeHtml(t("instantBadge"))}</span>` : ""}
+                            ${state.isVaultSupported !== false && state.vaultedEmails?.includes(normalizeEmail(account.email)) ? `<span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">${icon("key", "pill-icon")}<span>${escapeHtml(t("instantBadge"))}</span></span>` : ""}
                             ${localLabel ? `<span class="account-label">${escapeHtml(localLabel)}</span>` : ""}
-                            ${account.group ? `<span class="group-pill" title="Group: ${escapeHtml(account.group)}">🏷️ ${escapeHtml(account.group)}</span>` : ""}
+                            ${account.group ? `<span class="group-pill" title="Group: ${escapeHtml(account.group)}">${icon("tag", "pill-icon")}<span>${escapeHtml(account.group)}</span></span>` : ""}
                         </div>
 
                         <!-- Tier 3: Quota Grid (5h & Weekly Side by Side) -->
@@ -5041,9 +5245,9 @@
                         ${extraModelQuotas.length > 0 ? `
                             <div class="matrix-extra-quotas">
                                 ${extraModelQuotas.map(eq => `
-                                    <div class="matrix-extra-quota-item" title="${escapeHtml(`${eq.label}: ${typeof eq.pct === "number" ? `${eq.pct}%` : "-"}${eq.resetStr ? ` (${eq.resetStr})` : ""}`)}">
-                                        <span class="matrix-extra-quota-name">${escapeHtml(eq.label)}:</span>
-                                        <strong class="matrix-extra-quota-pct ${toneClass(eq.pct)}">${typeof eq.pct === "number" ? `${eq.pct}%` : "-"}</strong>
+                                    <div class="matrix-extra-quota-item" title="${escapeHtml(`${eq.label}${!eq.hidePct && typeof eq.pct === "number" ? `: ${eq.pct}%` : ""}${eq.resetStr ? ` (${eq.resetStr})` : ""}`)}">
+                                        <span class="matrix-extra-quota-name">${escapeHtml(eq.label)}${eq.hidePct ? "" : ":"}</span>
+                                        ${eq.hidePct ? "" : `<strong class="matrix-extra-quota-pct ${toneClass(eq.pct)}">${typeof eq.pct === "number" ? `${eq.pct}%` : "-"}</strong>`}
                                         ${eq.resetStr ? `<span class="matrix-extra-quota-reset">${escapeHtml(eq.resetStr)}</span>` : ""}
                                     </div>
                                 `).join("")}
@@ -5856,13 +6060,336 @@
                             class="btn destructive"
                             data-action="confirm-clear-vault"
                         >
-                            ${escapeHtml(t("clearTokenVault")) || "Clear Token Vault"}
+                            ${escapeHtml(t("clearVaultBtn") !== "clearVaultBtn" ? t("clearVaultBtn") : "Clear Vault")}
                         </button>
                     </footer>
                 </section>
             </div>
         `;
     }
+    function renderAddAccountDialog() {
+        if (!ui.addAccountStep) {
+            return "";
+        }
+
+        const currentEmail = state.current?.email || "";
+
+        if (ui.addAccountStep === "tos") {
+            return `
+                <div
+                    class="dialog-backdrop"
+                    data-action="cancel-add-account"
+                >
+                    <section
+                        class="confirm-dialog"
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby="add-account-tos-title"
+                        aria-describedby="add-account-tos-description"
+                    >
+                        <header class="confirm-dialog-header">
+                            <div
+                                class="danger-symbol"
+                                aria-hidden="true"
+                            >
+                                !
+                            </div>
+
+                            <div>
+                                <h2 id="add-account-tos-title">
+                                    Direct Google Sign-In Notice
+                                </h2>
+
+                                <div class="confirm-account-name" style="color: var(--ag-warning, #f59e0b);">
+                                    Terms of Service (ToS) Risk
+                                </div>
+                            </div>
+                        </header>
+
+                        <p
+                            id="add-account-tos-description"
+                            class="confirm-description"
+                        >
+                            Some users have reported that signing in through third-party Google OAuth flows can trigger Google Antigravity Terms of Service (ToS) flags on their accounts. For a safer approach, sign in directly via the official Antigravity IDE/extension and let this extension detect your local session instead.
+                        </p>
+
+                        <footer class="confirm-dialog-actions">
+                            <button
+                                type="button"
+                                class="btn"
+                                data-action="cancel-add-account"
+                            >
+                                ${escapeHtml(t("cancel"))}
+                            </button>
+
+                            <button
+                                type="button"
+                                class="btn destructive"
+                                data-action="confirm-add-account"
+                            >
+                                Continue Anyway
+                            </button>
+                        </footer>
+                    </section>
+                </div>
+            `;
+        }
+
+        return `
+            <div
+                class="dialog-backdrop"
+                data-action="cancel-add-account"
+            >
+                <section
+                    class="confirm-dialog switch-dialog"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="add-account-dialog-title"
+                    aria-describedby="add-account-dialog-description"
+                >
+                    <header class="confirm-dialog-header">
+                        <div
+                            class="switch-symbol"
+                            aria-hidden="true"
+                        >
+                            ${icon("plus")}
+                        </div>
+
+                        <div>
+                            <h2 id="add-account-dialog-title">
+                                Add Antigravity Google Account
+                            </h2>
+
+                            <div class="confirm-account-name">
+                                ${currentEmail ? `Active: ${escapeHtml(currentEmail)}` : "Google OAuth Sign-In"}
+                            </div>
+                        </div>
+                    </header>
+
+                    <p
+                        id="add-account-dialog-description"
+                        class="confirm-description"
+                    >
+                        A browser window will open to sign in with Google. You can select any Google account to add to Saved Accounts.
+                    </p>
+
+                    <footer class="confirm-dialog-actions">
+                        <button
+                            type="button"
+                            class="btn"
+                            data-action="cancel-add-account"
+                        >
+                            ${escapeHtml(t("cancel"))}
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn primary-btn"
+                            data-action="next-add-account-tos"
+                        >
+                            Sign In with Google
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        `;
+    }
+    function renderSignOutDialog() {
+        if (!ui.signoutConfirmOpen) {
+            return "";
+        }
+
+        const currentEmail = state.current?.email || "";
+
+        return `
+            <div
+                class="dialog-backdrop"
+                data-action="cancel-signout"
+            >
+                <section
+                    class="confirm-dialog"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="signout-dialog-title"
+                    aria-describedby="signout-dialog-description"
+                >
+                    <header class="confirm-dialog-header">
+                        <div
+                            class="danger-symbol"
+                            aria-hidden="true"
+                        >
+                            !
+                        </div>
+
+                        <div>
+                            <h2 id="signout-dialog-title">
+                                Sign Out?
+                            </h2>
+
+                            ${currentEmail ? `<div class="confirm-account-email">${escapeHtml(currentEmail)}</div>` : ""}
+                        </div>
+                    </header>
+
+                    <p
+                        id="signout-dialog-description"
+                        class="confirm-description"
+                    >
+                        Sign out from the active Antigravity Google session? This calls Antigravity's AuthLogout backend and you may need to sign in again afterward.
+                    </p>
+
+                    <footer class="confirm-dialog-actions">
+                        <button
+                            type="button"
+                            class="btn"
+                            data-action="cancel-signout"
+                        >
+                            ${escapeHtml(t("cancel"))}
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn destructive"
+                            data-action="confirm-signout"
+                        >
+                            ${escapeHtml(t("signOut"))}
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        `;
+    }
+    function renderReauthDialog() {
+        if (!ui.reauthConfirmOpen) {
+            return "";
+        }
+
+        const currentEmail = state.current?.email || "";
+
+        return `
+            <div
+                class="dialog-backdrop"
+                data-action="cancel-reauth"
+            >
+                <section
+                    class="confirm-dialog switch-dialog"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="reauth-dialog-title"
+                    aria-describedby="reauth-dialog-description"
+                >
+                    <header class="confirm-dialog-header">
+                        <div
+                            class="switch-symbol"
+                            aria-hidden="true"
+                        >
+                            ${icon("refresh")}
+                        </div>
+
+                        <div>
+                            <h2 id="reauth-dialog-title">
+                                Re-authenticate Account?
+                            </h2>
+
+                            ${currentEmail ? `<div class="confirm-account-email">${escapeHtml(currentEmail)}</div>` : ""}
+                        </div>
+                    </header>
+
+                    <p
+                        id="reauth-dialog-description"
+                        class="confirm-description"
+                    >
+                        Re-authenticate the active Antigravity Google session using Antigravity's own Login backend? Your browser or Google account chooser may open.
+                    </p>
+
+                    <footer class="confirm-dialog-actions">
+                        <button
+                            type="button"
+                            class="btn"
+                            data-action="cancel-reauth"
+                        >
+                            ${escapeHtml(t("cancel"))}
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn primary-btn"
+                            data-action="confirm-reauth"
+                        >
+                            Start Re-auth
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        `;
+    }
+    function renderModelInfoPopover() {
+        const data = ui.modelInfoPopover;
+        if (!data || !Array.isArray(data.models) || data.models.length === 0) {
+            return "";
+        }
+
+        const rowsHtml = data.models.map(m => {
+            const eff = getEffectiveRemainingFraction(m);
+            const pctText = formatPercent(eff);
+            const pctNum = typeof eff === "number" ? Math.round(eff * 100) : null;
+            const toneClass =
+                pctNum === null
+                    ? "tone-muted"
+                    : pctNum <= 15
+                        ? "tone-critical"
+                        : pctNum <= 35
+                            ? "tone-warn"
+                            : "tone-healthy";
+            const resetStr = m.resetTime ? formatResetTime(m.resetTime) : "";
+            return `
+                <div class="model-quota-row">
+                    <div class="model-quota-name" title="${escapeHtml(m.label)}">
+                        ${escapeHtml(m.label)}
+                    </div>
+                    <div class="model-quota-meta">
+                        <span class="model-quota-pct ${toneClass}">${escapeHtml(pctText)}</span>
+                        ${resetStr ? `<span class="model-quota-reset">${escapeHtml(resetStr)}</span>` : ""}
+                    </div>
+                </div>
+            `;
+        }).join("");
+
+        return `
+            <div
+                class="dialog-backdrop"
+                data-action="close-model-info"
+            >
+                <section
+                    class="confirm-dialog model-info-popover"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="model-info-title"
+                >
+                    <header class="model-info-header">
+                        <div class="model-info-title-wrap">
+                            ${icon("info", "model-info-header-icon")}
+                            <h2 id="model-info-title">${escapeHtml(data.title)} Models</h2>
+                            <span class="model-info-count">${data.models.length}</span>
+                        </div>
+                        <button
+                            type="button"
+                            class="icon-btn compact"
+                            data-action="close-model-info"
+                            aria-label="${escapeHtml(t("cancel") || "Close")}"
+                            title="${escapeHtml(t("cancel") || "Close")}"
+                        >
+                            ${icon("close")}
+                        </button>
+                    </header>
+
+                    <div class="model-info-list">
+                        ${rowsHtml}
+                    </div>
+                </section>
+            </div>
+        `;
+    }
+
     function renderSwitchDialog() {
         const account =
             ui.switchCandidate;
@@ -5963,6 +6490,10 @@
             ${renderSettings()}
             ${renderRemoveDialog()}
             ${renderClearVaultDialog()}
+            ${renderAddAccountDialog()}
+            ${renderSignOutDialog()}
+            ${renderReauthDialog()}
+            ${renderModelInfoPopover()}
             ${renderSwitchDialog()}
             ${renderRuntimeModal()}
             ${renderQuotaMatrixModal()}
@@ -6030,7 +6561,8 @@
     }
 
     function beginLabelEdit(
-        email
+        email,
+        scope = "saved"
     ) {
         const account =
             findAccount(email);
@@ -6041,6 +6573,9 @@
 
         ui.editingEmail =
             account.email;
+
+        ui.editingScope =
+            scope;
 
         ui.editValue =
             account.label || "";
@@ -6062,6 +6597,9 @@
 
     function cancelLabelEdit() {
         ui.editingEmail =
+            null;
+
+        ui.editingScope =
             null;
 
         ui.editValue =
@@ -6708,7 +7246,8 @@
             ) {
                 if (!isBusy()) {
                     beginLabelEdit(
-                        email
+                        email,
+                        target.getAttribute("data-scope") || "saved"
                     );
                 }
 
@@ -6913,10 +7452,112 @@
                 return;
             }
 
+            if (action === "open-model-info") {
+                const raw = target.getAttribute("data-models");
+                if (raw) {
+                    try {
+                        ui.modelInfoPopover = JSON.parse(decodeURIComponent(raw));
+                        render();
+                    } catch {
+                        // Ignore malformed payload
+                    }
+                }
+                return;
+            }
+
+            if (action === "close-model-info") {
+                if (target.classList.contains("dialog-backdrop") && rawTarget !== target) {
+                    return;
+                }
+                ui.modelInfoPopover = null;
+                render();
+                return;
+            }
+
+            if (action === "cancel-add-account") {
+                if (target.classList.contains("dialog-backdrop") && rawTarget !== target) {
+                    return;
+                }
+                ui.addAccountStep = null;
+                render();
+                return;
+            }
+
+            if (action === "next-add-account-tos") {
+                ui.addAccountStep = "tos";
+                render();
+                return;
+            }
+
+            if (action === "confirm-add-account") {
+                ui.addAccountStep = null;
+                if (!isBusy()) {
+                    setOperation({ type: "add" });
+                    vscode.postMessage({ type: "addAccount" });
+                }
+                render();
+                return;
+            }
+
+            if (action === "cancel-signout") {
+                if (target.classList.contains("dialog-backdrop") && rawTarget !== target) {
+                    return;
+                }
+                ui.signoutConfirmOpen = false;
+                render();
+                return;
+            }
+
+            if (action === "confirm-signout") {
+                ui.signoutConfirmOpen = false;
+                if (!isBusy()) {
+                    setOperation({ type: "signout" });
+                    vscode.postMessage({ type: "signout" });
+                }
+                render();
+                return;
+            }
+
+            if (action === "cancel-reauth") {
+                if (target.classList.contains("dialog-backdrop") && rawTarget !== target) {
+                    return;
+                }
+                ui.reauthConfirmOpen = false;
+                render();
+                return;
+            }
+
+            if (action === "confirm-reauth") {
+                ui.reauthConfirmOpen = false;
+                if (!isBusy()) {
+                    setOperation({ type: "reauth" });
+                    vscode.postMessage({ type: "reauth" });
+                }
+                render();
+                return;
+            }
+
             if (isBusy()) {
                 return;
             }
 
+            if (action === "add") {
+                ui.addAccountStep = "intro";
+                render();
+                return;
+            }
+
+            if (action === "signout") {
+                ui.signoutConfirmOpen = true;
+                render();
+                return;
+            }
+
+            if (action === "reauth") {
+                ui.reauthConfirmOpen = true;
+                render();
+                return;
+            }
 
             const map = {
                 add:
@@ -7201,6 +7842,9 @@
                     "label"
             ) {
                 ui.editingEmail =
+                    null;
+
+                ui.editingScope =
                     null;
 
                 ui.editValue =

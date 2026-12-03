@@ -147,6 +147,7 @@ async function saveDetectedAccount(
 export async function addOrSwitchGoogleAccount(
     context: vscode.ExtensionContext,
     tokenVault?: TokenVaultService,
+    options?: { skipConfirm?: boolean },
 ): Promise<void> {
     let currentEmail = "";
     try {
@@ -156,21 +157,23 @@ export async function addOrSwitchGoogleAccount(
         // Safe fallback if not signed in yet
     }
 
-    const detailText = currentEmail
-        ? `Currently signed in as: ${currentEmail}\n\nA browser window will open to sign in with Google. You can select any Google account to add.`
-        : "A browser window will open to sign in with Google. You can select any Google account to add.";
+    if (!options?.skipConfirm) {
+        const detailText = currentEmail
+            ? `Currently signed in as: ${currentEmail}\n\nA browser window will open to sign in with Google. You can select any Google account to add.`
+            : "A browser window will open to sign in with Google. You can select any Google account to add.";
 
-    const confirmation = await vscode.window.showInformationMessage(
-        "Add Antigravity Google Account",
-        {
-            modal: true,
-            detail: detailText,
-        },
-        "Sign In with Google",
-    );
+        const confirmation = await vscode.window.showInformationMessage(
+            "Add Antigravity Google Account",
+            {
+                modal: true,
+                detail: detailText,
+            },
+            "Sign In with Google",
+        );
 
-    if (confirmation !== "Sign In with Google") {
-        return;
+        if (confirmation !== "Sign In with Google") {
+            return;
+        }
     }
 
     try {
@@ -185,7 +188,10 @@ export async function addOrSwitchGoogleAccount(
                     message: "Waiting for Google sign-in in browser...",
                 });
 
-                return await OAuthService.login({ cancellationToken: token });
+                return await OAuthService.login({
+                    cancellationToken: token,
+                    skipTosWarning: options?.skipConfirm === true,
+                });
             },
         );
 

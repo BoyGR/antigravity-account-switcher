@@ -634,7 +634,7 @@ a {
     display: flex;
     gap: 6px;
     margin-top: 10px;
-    padding-left: 50px;
+    padding-left: 0;
 }
 
 .current-label-editor {
@@ -1743,7 +1743,7 @@ a {
     }
 
     .action-row {
-        padding-left: 50px;
+        padding-left: 0;
     }
 
     .account-row {
@@ -6327,6 +6327,192 @@ body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.pill-icon {
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+    display: inline-block;
+    vertical-align: middle;
+}
+
+.vault-pill,
+.group-pill,
+.verification-badge-pill,
+.connection-state.inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.current-badges-row {
+    margin-top: 8px;
+    margin-bottom: 2px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+
+.saved-usage-extra-groups {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed color-mix(in srgb, var(--ag-border) 40%, transparent);
+}
+
+.saved-quota-reset.is-available {
+    color: var(--ag-success, #4ec9b0);
+    opacity: 0.92;
+}
+
+.saved-usage-family-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+.family-info-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--ag-muted);
+    cursor: pointer;
+    opacity: 0.72;
+    flex-shrink: 0;
+    transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.family-info-btn:hover,
+.family-info-btn:focus-visible {
+    opacity: 1;
+    color: var(--ag-fg);
+    background: color-mix(in srgb, var(--ag-fg) 10%, transparent);
+    outline: none;
+}
+
+.family-info-icon {
+    width: 12px;
+    height: 12px;
+}
+
+.model-info-popover {
+    width: min(320px, calc(100vw - 24px));
+    max-height: min(380px, calc(100vh - 36px));
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    gap: 8px;
+}
+
+.model-info-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid color-mix(in srgb, var(--ag-border) 60%, transparent);
+}
+
+.model-info-title-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.model-info-title-wrap h2 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ag-fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.model-info-header-icon {
+    width: 13px;
+    height: 13px;
+    color: var(--ag-muted);
+    flex-shrink: 0;
+}
+
+.model-info-count {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ag-fg) 10%, transparent);
+    color: var(--ag-muted);
+}
+
+.model-info-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.model-quota-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--ag-fg) 4%, transparent);
+    font-size: 11px;
+}
+
+.model-quota-name {
+    color: var(--ag-fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.model-quota-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    flex-shrink: 0;
+    line-height: 1.2;
+}
+
+.model-quota-pct {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.model-quota-pct.tone-healthy {
+    color: var(--ag-success, #4ec9b0);
+}
+
+.model-quota-pct.tone-warn {
+    color: var(--ag-warning, #f59e0b);
+}
+
+.model-quota-pct.tone-critical {
+    color: var(--ag-error, #f14c4c);
+}
+
+.model-quota-pct.tone-muted {
+    color: var(--ag-muted);
+}
+
+.model-quota-reset {
+    font-size: 9.5px;
+    color: var(--ag-muted);
 }
 
 .matrix-modal-footer {
