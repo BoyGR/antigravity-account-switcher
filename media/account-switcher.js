@@ -120,6 +120,9 @@
         removeCandidate:
             null,
 
+        removeRevokeToken:
+            true,
+
         switchCandidate:
             null,
 
@@ -140,6 +143,9 @@
 
         addAccountStep:
             null,
+
+        addAccountRememberDefault:
+            false,
 
         signoutConfirmOpen:
             false,
@@ -196,6 +202,46 @@
             lower.includes("verify your account") ||
             lower.includes("verification")
         );
+    }
+
+    function formatFriendlyUiError(errorMessage) {
+        if (!errorMessage || typeof errorMessage !== "string") {
+            return "";
+        }
+        const lower = errorMessage.toLowerCase();
+        if (
+            lower.includes("dns or internet connection issue") ||
+            lower.includes("enotfound") ||
+            lower.includes("eai_again") ||
+            lower.includes("no such host") ||
+            lower.includes("err_name_not_resolved") ||
+            lower.includes("enetunreach")
+        ) {
+            return t("networkDnsError");
+        }
+        if (
+            lower.includes("timed out") ||
+            lower.includes("etimedout") ||
+            lower.includes("aborterror")
+        ) {
+            return t("networkTimeoutError");
+        }
+        if (
+            lower.includes("ssl/tls") ||
+            lower.includes("unable_to_verify_leaf_signature") ||
+            lower.includes("sec_e_untrusted_root")
+        ) {
+            return t("networkSslError");
+        }
+        if (
+            lower.includes("unable to connect to antigravity or google") ||
+            lower.includes("econnrefused") ||
+            lower.includes("econnreset") ||
+            lower.includes("fetch failed")
+        ) {
+            return t("networkConnectionError");
+        }
+        return errorMessage;
     }
 
     const translations = {
@@ -360,6 +406,21 @@
 
             cancel:
                 "Cancel",
+
+            noAccountConnected:
+                "No Account Connected",
+
+            signInHint:
+                "Sign in through the official Google Antigravity IDE/extension, then capture your session locally.",
+
+            saveCurrent:
+                "Save Current",
+
+            clearVaultBtn:
+                "Clear Vault",
+
+            addAccount:
+                "Add Account",
 
             removeLabel:
                 "Clear label",
@@ -782,6 +843,18 @@
             accountPlan:
                 "Account Plan",
 
+            networkDnsError:
+                "Cannot reach Google servers (DNS or internet connection issue). Check your internet, VPN, or proxy, then retry.",
+
+            networkTimeoutError:
+                "Connection to Google or Antigravity timed out. Check your network and try again.",
+
+            networkSslError:
+                "Secure connection (SSL/TLS) was blocked, possibly by a VPN, proxy, or firewall. Check your network settings.",
+
+            networkConnectionError:
+                "Unable to connect to Antigravity or Google right now. Check your connection, click Refresh, or reload the window.",
+
             selectPlan:
                 "Select Plan",
 
@@ -974,6 +1047,21 @@
 
             cancel:
                 "Batal",
+
+            noAccountConnected:
+                "Belum Ada Akun Terhubung",
+
+            signInHint:
+                "Masuk melalui Google Antigravity IDE/ekstensi resmi, lalu tangkap sesi secara lokal.",
+
+            saveCurrent:
+                "Simpan Akun Aktif",
+
+            clearVaultBtn:
+                "Kosongkan Vault",
+
+            addAccount:
+                "Tambah Akun",
 
             removeLabel:
                 "Hapus label",
@@ -1392,6 +1480,18 @@
 
             plan:
                 "Paket",
+
+            networkDnsError:
+                "Tidak dapat menjangkau server Google (masalah DNS atau koneksi internet). Periksa internet, VPN, atau proxy lalu coba lagi.",
+
+            networkTimeoutError:
+                "Koneksi ke Google atau Antigravity timeout. Periksa jaringan lalu coba lagi.",
+
+            networkSslError:
+                "Koneksi aman (SSL/TLS) diblokir, kemungkinan oleh VPN, proxy, atau firewall. Periksa pengaturan jaringan Anda.",
+
+            networkConnectionError:
+                "Tidak dapat terhubung ke Antigravity atau Google saat ini. Periksa koneksi, klik Refresh, atau muat ulang jendela.",
 
             accountPlan:
                 "Paket Akun",
@@ -3181,7 +3281,7 @@
                 <div class="usage-empty secondary-text">
                     ${
                         escapeHtml(
-                            state.usageError ||
+                            formatFriendlyUiError(state.usageError) ||
                             t("quotaUnavailable")
                         )
                     }
@@ -3974,8 +4074,9 @@
             const extraReset = formatResetTime(extraBucket.resetTime);
 
             if (isImageGen) {
+                const isKnownAvailable = extraBucket.remainingFraction === 1;
                 metricRows.push(`
-                    <div class="saved-quota-pair">
+                    <div class="saved-quota-pair" title="${escapeHtml(extraBucket.description || "")}">
                         <div class="saved-usage-metric">
                             <span class="saved-usage-metric-label">
                                 ${escapeHtml(winLabel)}
@@ -3994,11 +4095,17 @@
                                         ${escapeHtml(extraReset)}
                                     </div>
                                 `
-                                : `
-                                    <div class="saved-quota-reset saved-extra-reset is-available">
-                                        Available
-                                    </div>
-                                `
+                                : isKnownAvailable
+                                    ? `
+                                        <div class="saved-quota-reset saved-extra-reset is-available">
+                                            Available
+                                        </div>
+                                    `
+                                    : `
+                                        <div class="saved-quota-reset saved-extra-reset is-unknown">
+                                            Unknown
+                                        </div>
+                                    `
                         }
                     </div>
                 `);
@@ -4100,7 +4207,13 @@
             );
 
         const extraGroups = allGroups.filter(
-            g => g && g !== gemini && g !== claudeGpt && Array.isArray(g.buckets) && g.buckets.some(b => b && !b.disabled)
+            g =>
+                g &&
+                g !== gemini &&
+                g !== claudeGpt &&
+                !/^model\s*quotas?$/i.test(String(g.displayName || "").trim()) &&
+                Array.isArray(g.buckets) &&
+                g.buckets.some(b => b && !b.disabled)
         );
 
         // Also check ungrouped buckets for image generator limits (only if not already inside Gemini or another group)
@@ -4290,6 +4403,7 @@
                                     </span>
                                     <span>${escapeHtml(t("switch"))}</span>
                                 </button>
+                                ${lastSeenHtml}
                             `
                     }
                 </div>
@@ -4335,12 +4449,12 @@
 
                                         <button
                                             type="button"
-                                            class="icon-btn compact delete-account-btn ${isActive ? "disabled is-active-locked" : ""}"
-                                            ${isActive ? 'data-action="active-locked-remove"' : 'data-action="remove-account"'}
+                                            class="icon-btn compact delete-account-btn"
+                                            data-action="remove-account"
                                             data-email="${escapeHtml(account.email)}"
-                                            title="${escapeHtml(isActive ? t("cannotRemoveActive") : t("removeSavedAccount"))}"
-                                            aria-label="${escapeHtml(isActive ? t("cannotRemoveActive") : t("removeSavedAccount"))}"
-                                            ${isActive ? 'aria-disabled="true"' : (isBusy() ? "disabled" : "")}
+                                            title="${escapeHtml(isActive ? "Sign out & remove account" : t("removeSavedAccount"))}"
+                                            aria-label="${escapeHtml(isActive ? "Sign out & remove account" : t("removeSavedAccount"))}"
+                                            ${isBusy() ? "disabled" : ""}
                                         >
                                             ${icon("trash")}
                                         </button>
@@ -4390,8 +4504,6 @@
                                                 `
                                                 : ""
                                         }
-
-                                        ${lastSeenHtml}
                                     </div>
                                 </div>
 
@@ -5218,7 +5330,6 @@
                                     <div class="matrix-name-row">
                                         <span class="matrix-account-name" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
                                         ${account.colorTag ? `<span class="color-tag-dot dot-${escapeHtml(account.colorTag)}"></span>` : ""}
-                                        ${isActive ? `<span class="saved-rail-badge active-badge">${escapeHtml(t("active"))}</span>` : ""}
                                     </div>
                                     <div class="matrix-email-row" title="${escapeHtml(account.email)}">${escapeHtml(account.email)}</div>
                                 </div>
@@ -5745,14 +5856,14 @@
                                 />
                             </label>
 
-                            ${
-                                renderCheckbox(
-                                    "allowDirectGoogleOAuth",
-                                    "Allow Direct Google OAuth (Advanced)",
-                                    draft.allowDirectGoogleOAuth === true,
-                                    "Opt-in: enables third-party OAuth sign-in in Add Account. Disabled by default in favor of ToS-safe Local-First capture."
-                                )
-                            }
+                            <label class="field">
+                                <span>Default Add Account Method</span>
+                                <select data-setting="addAccountMethod">
+                                    <option value="ask" ${(!draft.addAccountMethod || draft.addAccountMethod === "ask") ? "selected" : ""}>Ask every time (Show both options)</option>
+                                    <option value="local" ${draft.addAccountMethod === "local" ? "selected" : ""}>Capture Active Session (Recommended · ToS-Safe)</option>
+                                    <option value="oauth" ${draft.addAccountMethod === "oauth" ? "selected" : ""}>Direct Google Sign-In (OAuth · ToS Risk)</option>
+                                </select>
+                            </label>
                         </div>
 
                         <div class="settings-group">
@@ -6015,6 +6126,11 @@
             return "";
         }
 
+        const currentEmail = normalizeEmail(state.current?.email);
+        const isActive = Boolean(currentEmail && normalizeEmail(account.email) === currentEmail);
+        const isVaulted = Boolean(state.vaultedEmails?.includes(normalizeEmail(account.email)));
+        const revokeChecked = ui.removeRevokeToken !== false;
+
         return `
             <div
                 class="dialog-backdrop"
@@ -6037,7 +6153,7 @@
 
                         <div>
                             <h2 id="remove-dialog-title">
-                                ${escapeHtml(t("removeSavedQuestion"))}
+                                ${escapeHtml(isActive ? "Sign out & remove account?" : t("removeSavedQuestion"))}
                             </h2>
 
                             <div class="confirm-account-name">
@@ -6054,8 +6170,27 @@
                         id="remove-dialog-description"
                         class="confirm-description"
                     >
-                        ${escapeHtml(t("removeSavedExplanation"))}
+                        ${escapeHtml(
+                            isActive
+                                ? "This will sign out from your active Antigravity session, clear and revoke its saved Token Vault credentials, and remove all local metadata."
+                                : "Removes this account's local metadata, cached quota history, workspace bindings, and stored Token Vault credentials."
+                        )}
                     </p>
+
+                    ${
+                        isVaulted || isActive
+                            ? `
+                                <label class="remove-revoke-toggle">
+                                    <input
+                                        type="checkbox"
+                                        data-action="toggle-remove-revoke"
+                                        ${revokeChecked ? "checked" : ""}
+                                    />
+                                    <span>Also revoke saved OAuth token (Sign out from Google OAuth)</span>
+                                </label>
+                            `
+                            : ""
+                    }
 
                     <footer class="confirm-dialog-actions">
                         <button
@@ -6071,7 +6206,7 @@
                             class="btn destructive"
                             data-action="confirm-remove"
                         >
-                            ${escapeHtml(t("remove"))}
+                            ${escapeHtml(isActive ? "Sign Out & Remove" : t("remove"))}
                         </button>
                     </footer>
                 </section>
@@ -6212,7 +6347,7 @@
             `;
         }
 
-        const allowDirectOAuth = state.preferences?.allowDirectGoogleOAuth === true;
+        const rememberChecked = ui.addAccountRememberDefault === true;
 
         return `
             <div
@@ -6220,7 +6355,7 @@
                 data-action="cancel-add-account"
             >
                 <section
-                    class="confirm-dialog switch-dialog"
+                    class="confirm-dialog switch-dialog add-account-modal"
                     role="alertdialog"
                     aria-modal="true"
                     aria-labelledby="add-account-dialog-title"
@@ -6231,26 +6366,62 @@
                             class="switch-symbol"
                             aria-hidden="true"
                         >
-                            ${icon("key")}
+                            ${icon("plus")}
                         </div>
 
                         <div>
                             <h2 id="add-account-dialog-title">
-                                Add Account (Local-First)
+                                Add Antigravity Account
                             </h2>
 
-                            <div class="confirm-account-name" style="color: var(--ag-success, #4ec9b0);">
-                                ToS-Safe Local Session Capture
+                            <div class="confirm-account-name">
+                                ${currentEmail ? `Active: ${escapeHtml(currentEmail)}` : "Choose how you want to add an account"}
                             </div>
                         </div>
                     </header>
 
-                    <p
-                        id="add-account-dialog-description"
-                        class="confirm-description"
-                    >
-                        Sign in using the official Google Antigravity IDE or extension first, then click <strong>Capture Active Session</strong> below to register and vault the account locally without third-party OAuth.${currentEmail ? `<br><br>Currently active: <strong>${escapeHtml(currentEmail)}</strong>` : ""}
-                    </p>
+                    <div id="add-account-dialog-description" class="add-method-cards">
+                        <button
+                            type="button"
+                            class="add-method-card recommended"
+                            data-action="capture-local-session"
+                        >
+                            <div class="add-method-head">
+                                <span class="add-method-title">Capture Active Session</span>
+                                <span class="add-method-badge recommended">Recommended</span>
+                            </div>
+                            <p class="add-method-desc">
+                                Sign in via the official Antigravity IDE or extension first, then capture &amp; vault the session locally (ToS-safe, no third-party OAuth).
+                            </p>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="add-method-card"
+                            data-action="next-add-account-tos"
+                        >
+                            <div class="add-method-head">
+                                <span class="add-method-title">Direct Google Sign-In</span>
+                                <span class="add-method-badge warn">OAuth</span>
+                            </div>
+                            <p class="add-method-desc">
+                                Opens Google OAuth in your browser to sign in directly. Shows a Terms of Service (ToS) notice before proceeding.
+                            </p>
+                        </button>
+                    </div>
+
+                    <label class="remove-revoke-toggle add-remember-toggle">
+                        <input
+                            type="checkbox"
+                            data-action="toggle-add-remember"
+                            ${rememberChecked ? "checked" : ""}
+                        />
+                        <span>Set selected method as default for next time</span>
+                    </label>
+
+                    <div class="add-settings-note">
+                        You can change the default sign-in method anytime in <strong>Settings (⚙)</strong>.
+                    </div>
 
                     <footer class="confirm-dialog-actions">
                         <button
@@ -6259,28 +6430,6 @@
                             data-action="cancel-add-account"
                         >
                             ${escapeHtml(t("cancel"))}
-                        </button>
-
-                        ${
-                            allowDirectOAuth
-                                ? `
-                                    <button
-                                        type="button"
-                                        class="btn"
-                                        data-action="next-add-account-tos"
-                                    >
-                                        Direct OAuth
-                                    </button>
-                                `
-                                : ""
-                        }
-
-                        <button
-                            type="button"
-                            class="btn primary-btn"
-                            data-action="capture-local-session"
-                        >
-                            Capture Active Session
                         </button>
                     </footer>
                 </section>
@@ -6698,13 +6847,16 @@
             const isImageGen = rawWin === "image-generator" || String(b.bucketId || "").toLowerCase().includes("image-generator");
             const resetText = formatResetTime(b.resetTime);
             if (isImageGen) {
+                const isKnownAvailable = b.remainingFraction === 1;
                 return `
-                    <div class="lp-inline-stat">
+                    <div class="lp-inline-stat" title="${escapeHtml(b.description || "")}">
                         <span class="lp-meter-label">${escapeHtml(b.displayName || "Image Generator")}</span>
                         ${
                             resetText
                                 ? `<span class="lp-inline-val tone-warn" data-reset-at="${escapeHtml(b.resetTime || "")}" data-reset-prefix="" data-reset-done-text="Available">${escapeHtml(resetText)}</span>`
-                                : `<span class="lp-inline-val is-available">Available</span>`
+                                : isKnownAvailable
+                                    ? `<span class="lp-inline-val is-available">Available</span>`
+                                    : `<span class="lp-inline-val is-unknown">Unknown</span>`
                         }
                     </div>
                 `;
@@ -6797,7 +6949,13 @@
         const claudeGpt =
             snapshotGroup(usage, name => name.includes("claude") || name.includes("gpt"));
         const extraGroups = allGroups.filter(
-            g => g && g !== gemini && g !== claudeGpt && Array.isArray(g.buckets) && g.buckets.some(b => b && !b.disabled)
+            g =>
+                g &&
+                g !== gemini &&
+                g !== claudeGpt &&
+                !/^model\s*quotas?$/i.test(String(g.displayName || "").trim()) &&
+                Array.isArray(g.buckets) &&
+                g.buckets.some(b => b && !b.disabled)
         );
 
         const allModels = Array.isArray(usage?.models) ? usage.models : [];
@@ -6945,7 +7103,7 @@
                         usageUnavailable
                             ? `
                                 <div class="usage-empty secondary-text">
-                                    ${escapeHtml(state.usageError || t("quotaUnavailable"))}
+                                    ${escapeHtml(formatFriendlyUiError(state.usageError) || t("quotaUnavailable"))}
                                 </div>
                                 <button
                                     type="button"
@@ -7322,6 +7480,9 @@
             allowDirectGoogleOAuth:
                 preferences.allowDirectGoogleOAuth === true,
 
+            addAccountMethod:
+                preferences.addAccountMethod || "ask",
+
             autoSwitchTriggerBucket:
                 preferences.autoSwitchTriggerBucket || "any",
 
@@ -7359,6 +7520,7 @@
             proxyUrl: "",
             proxyStrictSSL: true,
             allowDirectGoogleOAuth: false,
+            addAccountMethod: "ask",
             autoSwitchTriggerBucket: "any",
             autoSwitchThresholdPercent: 0,
             autoSwitchGroupPriority: "",
@@ -7924,18 +8086,22 @@
                     account &&
                     !isBusy()
                 ) {
-                    const currentEmail = normalizeEmail(state.current?.email);
-                    if (currentEmail && normalizeEmail(account.email) === currentEmail) {
-                        showFeedback(t("cannotRemoveActive"), "warning");
-                        return;
-                    }
-
                     ui.removeCandidate =
                         account;
+                    ui.removeRevokeToken = true;
 
                     render();
                 }
 
+                return;
+            }
+
+            if (action === "toggle-remove-revoke") {
+                if (rawTarget instanceof HTMLInputElement) {
+                    ui.removeRevokeToken = rawTarget.checked;
+                } else {
+                    ui.removeRevokeToken = !(ui.removeRevokeToken !== false);
+                }
                 return;
             }
 
@@ -7991,13 +8157,10 @@
                     !isBusy()
                 ) {
                     const currentEmail = normalizeEmail(state.current?.email);
-                    if (currentEmail && normalizeEmail(account.email) === currentEmail) {
-                        ui.removeCandidate = null;
-                        render();
-                        showFeedback(t("cannotRemoveActive"), "warning");
-                        return;
-                    }
+                    const isActive = Boolean(currentEmail && normalizeEmail(account.email) === currentEmail);
+                    const revokeToken = ui.removeRevokeToken !== false;
 
+                    ui.removeCandidate = null;
                     setOperation({
                         type: "remove",
                         email:
@@ -8010,6 +8173,11 @@
 
                         email:
                             account.email,
+
+                        signOutActive:
+                            isActive,
+
+                        revokeToken,
                     });
                 }
 
@@ -8137,13 +8305,31 @@
             }
 
             if (action === "next-add-account-tos") {
+                if (ui.addAccountRememberDefault === true) {
+                    vscode.postMessage({ type: "setAddAccountMethod", method: "oauth" });
+                }
+                ui.addAccountRememberDefault = false;
                 ui.addAccountStep = "tos";
                 render();
                 return;
             }
 
+            if (action === "toggle-add-remember") {
+                if (rawTarget instanceof HTMLInputElement) {
+                    ui.addAccountRememberDefault = rawTarget.checked;
+                } else {
+                    ui.addAccountRememberDefault = !ui.addAccountRememberDefault;
+                }
+                return;
+            }
+
             if (action === "capture-local-session") {
+                const shouldRemember = ui.addAccountRememberDefault === true;
                 ui.addAccountStep = null;
+                ui.addAccountRememberDefault = false;
+                if (shouldRemember) {
+                    vscode.postMessage({ type: "setAddAccountMethod", method: "local" });
+                }
                 if (!isBusy()) {
                     setOperation({ type: "save" });
                     vscode.postMessage({ type: "saveCurrent" });
@@ -8222,6 +8408,19 @@
             }
 
             if (action === "add") {
+                const method = state.preferences?.addAccountMethod || "ask";
+                if (method === "local") {
+                    setOperation({ type: "save" });
+                    vscode.postMessage({ type: "saveCurrent" });
+                    render();
+                    return;
+                }
+                if (method === "oauth") {
+                    ui.addAccountStep = "tos";
+                    render();
+                    return;
+                }
+                ui.addAccountRememberDefault = false;
                 ui.addAccountStep = "intro";
                 render();
                 return;

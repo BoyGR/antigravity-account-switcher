@@ -1468,11 +1468,19 @@ export async function getAntigravityCurrentAccount():
             );
         }
 
+        const planStatus = (userStatus as { planStatus?: { planInfo?: { planName?: unknown; teamsTier?: unknown } } }).planStatus;
+        const userTierObj = (userStatus.userTier && typeof userStatus.userTier === "object")
+            ? (userStatus.userTier as { id?: unknown; name?: unknown })
+            : undefined;
+
         const rawTier =
             safeExtractString(userStatus.g1Tier) ||
             safeExtractString(userStatus.tier) ||
+            safeExtractString(userTierObj?.name) ||
+            safeExtractString(userTierObj?.id) ||
             safeExtractString(userStatus.userTier) ||
             safeExtractString(userStatus.subscriptionTier) ||
+            safeExtractString(planStatus?.planInfo?.teamsTier) ||
             undefined;
 
         const isPro =
@@ -1480,7 +1488,9 @@ export async function getAntigravityCurrentAccount():
                 ? userStatus.pro
                 : undefined;
 
-        const rawPlan = safeExtractString(userStatus.plan);
+        const rawPlan =
+            safeExtractString(userStatus.plan) ||
+            safeExtractString(planStatus?.planInfo?.planName);
 
         let plan: string | undefined;
         try {
@@ -2135,11 +2145,64 @@ async function getAntigravityQuotaSummaryFromUserStatus(
         resetTime: b.resetTime,
     }));
 
+    const isClaudeOrGptBucket = (b: AntigravityQuotaSummaryBucket): boolean =>
+        /claude|gpt|\bo[134]\b|anthropic|openai/i.test(`${b.displayName || ""} ${b.bucketId || ""}`);
+
+    const summarizeFamily = (
+        familyBuckets: AntigravityQuotaSummaryBucket[],
+        bucketId: string,
+        displayName: string,
+        groupName: string,
+    ): AntigravityQuotaSummaryGroup | null => {
+        if (familyBuckets.length === 0) {
+            return null;
+        }
+        let minFrac: number | undefined;
+        let earliestReset: string | undefined;
+        let earliestResetMs = Infinity;
+        for (const b of familyBuckets) {
+            if (typeof b.remainingFraction === "number" && (minFrac === undefined || b.remainingFraction < minFrac)) {
+                minFrac = b.remainingFraction;
+            }
+            if (b.resetTime) {
+                const ts = Date.parse(b.resetTime);
+                if (Number.isFinite(ts) && ts < earliestResetMs) {
+                    earliestResetMs = ts;
+                    earliestReset = b.resetTime;
+                }
+            }
+        }
+        return {
+            displayName: groupName,
+            description: "Summary synthesized from GetUserStatus",
+            buckets: [
+                {
+                    bucketId,
+                    displayName,
+                    groupDisplayName: groupName,
+                    remainingFraction: minFrac,
+                    resetTime: earliestReset,
+                    window: "5h",
+                },
+            ],
+        };
+    };
+
+    const claudeBuckets = buckets.filter(isClaudeOrGptBucket);
+    const geminiBuckets = buckets.filter(b => !isClaudeOrGptBucket(b));
+    const synthesizedGroups: AntigravityQuotaSummaryGroup[] = [];
+    const geminiGroup = summarizeFamily(geminiBuckets, "gemini-5h-fallback", "Current Window", "Gemini Models");
+    if (geminiGroup) synthesizedGroups.push(geminiGroup);
+    const claudeGroup = summarizeFamily(claudeBuckets, "3p-5h-fallback", "Current Window", "Claude and GPT models");
+    if (claudeGroup) synthesizedGroups.push(claudeGroup);
+
+    const summaryBuckets = synthesizedGroups.flatMap(g => g.buckets);
+
     return {
         fetchedAt: new Date().toISOString(),
         description,
-        buckets,
-        groups,
+        buckets: summaryBuckets.length > 0 ? summaryBuckets : buckets,
+        groups: synthesizedGroups.length > 0 ? synthesizedGroups : groups,
         models,
     };
 }
@@ -2161,21 +2224,33 @@ export async function getAntigravityQuotaSummary(
     const perModelPromise = fetchPerModelQuotasFromUserStatus(session);
 
     let envelope: AntigravityQuotaSummaryEnvelope | undefined;
-    try {
-        envelope =
-            await invokeConnectJson<
-                AntigravityQuotaSummaryEnvelope
-            >(
-                session.lsPort,
-                "RetrieveUserQuotaSummary",
-                session.csrfToken,
-                {
-                    forceRefresh,
-                },
-            );
-    } catch {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+            envelope =
+                await invokeConnectJson<
+                    AntigravityQuotaSummaryEnvelope
+                >(
+                    session.lsPort,
+                    "RetrieveUserQuotaSummary",
+                    session.csrfToken,
+                    {
+                        forceRefresh,
+                    },
+                );
+            if (envelope?.response) {
+                break;
+            }
+        } catch {
+            if (attempt === 0) {
+                await new Promise(resolve => setTimeout(resolve, 700));
+                continue;
+            }
+        }
+    }
+
+    if (!envelope?.response) {
         // If RetrieveUserQuotaSummary returns 404, times out, or fails due to network/endpoint lag,
-        // gracefully fallback to constructing the quota matrix from GetUserStatus!
+        // gracefully fallback to constructing the quota summary from GetUserStatus!
         return await getAntigravityQuotaSummaryFromUserStatus(session);
     }
 

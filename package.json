@@ -2,7 +2,7 @@
     "name": "antigravity-account-switcher",
     "displayName": "Antigravity Account Switcher",
     "description": "Manage and switch Google accounts used by Google Antigravity across Visual Studio Code, Google Antigravity IDE, Cursor, and other VS Code-compatible editors through Antigravity's existing authentication flow.",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "publisher": "boygr",
     "author": {
         "name": "Boy Gilang Ramadhan",
@@ -369,6 +369,21 @@
                     "type": "boolean",
                     "default": false,
                     "description": "Allow third-party Direct Google OAuth Sign-In inside the extension (opt-in; disabled by default in favor of ToS-safe Local-First session capture)."
+                },
+                "boygr.antigravityAccountSwitcher.addAccountMethod": {
+                    "type": "string",
+                    "default": "ask",
+                    "enum": [
+                        "ask",
+                        "local",
+                        "oauth"
+                    ],
+                    "enumDescriptions": [
+                        "Ask every time (Show both Capture Active Session and Direct Google Sign-In)",
+                        "Local-First Capture (Recommended · ToS-Safe)",
+                        "Direct Google OAuth (Shows ToS warning first)"
+                    ],
+                    "description": "Default method used when clicking Add Account."
                 },
                 "boygr.antigravityAccountSwitcher.autoSwitchTriggerBucket": {
                     "type": "string",

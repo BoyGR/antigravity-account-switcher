@@ -2,6 +2,30 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
+## [2.1.0] - 2026-12-06
+
+### Added & Improved
+- **Sign Out & OAuth Token Revoke on Account Removal**:
+  - Unlocked account removal on the active account card with a dedicated **Sign Out & Remove** confirmation flow that signs out of the active Antigravity session (`AuthLogout`), clears & revokes stored Token Vault credentials, and removes local metadata and workspace bindings in one step.
+  - Added an **Also revoke saved OAuth token (Sign out from Google OAuth)** option (checked by default) when removing vaulted accounts, calling Google's official `oauth2.googleapis.com/revoke` endpoint before purging the local vault entry.
+- **Live Plan Sync & Clean Quota Summary Fallback**:
+  - Live account plan/tier fields (`planStatus.planInfo`, `userTier`) now overwrite stale cached plans (e.g. upgrading from `Antigravity Starter Quota` to `Google AI Pro` updates immediately on refresh or switch).
+  - Added a short retry before falling back from `RetrieveUserQuotaSummary` to `GetUserStatus`, and synthesized clean `Gemini Models` / `Claude and GPT models` summary groups instead of rendering a 20-row `Model Quotas` fallback wall.
+- **Flexible 2-Way Add Account Flow & Default Preference**:
+  - Updated the **Add Account** modal to present both **Capture Active Session (Recommended · ToS-Safe)** and **Direct Google Sign-In (OAuth · shows ToS notice)** side-by-side with clear explanations.
+  - Added a **"Set selected method as default for next time"** checkbox and a **Default Add Account Method** selector in **Settings (⚙)** (`Ask every time`, `Capture Active Session (Recommended)`, or `Direct Google Sign-In`).
+- **Narrow Activity Bar Responsiveness (Overview, Accounts, Matrix)**:
+  - Removed the redundant `Active` pill in Matrix headers so `✓ Connected` never overlaps account names, stacked the Accounts search/sort bar cleanly on narrow widths (`≤ 270px`), and ensured long plan badges truncate cleanly without clipping.
+  - Added missing i18n strings (`noAccountConnected`, `signInHint`, `saveCurrent`, `clearVaultBtn`, `addAccount`) in English and Indonesian so no raw translation keys appear, and enabled clean button wrapping on narrow sidebars.
+  - Refined responsive styling for narrow Activity Bar widths (`≤ 270px`) so account names, tabs, and action links stay readable without clipping, and moved the `last used` pill neatly beneath the `Switch` button on Saved Accounts.
+- **Honest Image Generator Status & Unexpected Reset Detection**:
+  - Image Generator now displays `Unknown` (muted) when no recent 429 rate-limit has been observed yet, `Resets in ...` when rate-limited, and `Available` once a known cooldown elapses.
+  - Added sudden server-side quota jump detection in `QuotaMonitorService` so unexpected Google quota resets automatically clear alert deduplication keys.
+- **Friendly Network & DNS Error Handling**:
+  - Translated raw technical network/DNS errors (`ENOTFOUND`, `no such host`, `ETIMEDOUT`, `ECONNREFUSED`, `fetch failed`, SSL/TLS blocks) into clear, actionable English & Indonesian messages while preserving Google verification prompts and cached quota fallbacks.
+
+---
+
 ## [2.0.0] - 2026-12-03
 
 ### Major Redesign & New Features

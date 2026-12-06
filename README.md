@@ -24,10 +24,10 @@ It adds a dedicated sidebar view to track active quotas (5-hour and weekly limit
 ## Features
 
 ### Account Management & Switching
-- **Saved Accounts**: Store multiple Google accounts with custom labels, color tags, and group categories (`Work`, `Personal`, etc.).
-- **Safe Switching**: Confirmation dialog before switching prevents accidental account changes.
-- **Token Vault (Windows)**: Swaps credentials locally via native Windows Credential Manager / DPAPI, switching sessions without opening browser login windows each time.
-- **Active Account Protection**: Prevents deleting the currently active account until signed out.
+- **Saved Accounts**: Store multiple Google accounts with custom labels, color tags, pinned favorites, and group categories (`Work`, `Personal`, etc.).
+- **Safe Switching & Removal**: Confirmation dialog before switching, plus **Sign Out & Remove** and optional Google OAuth token revocation when removing accounts.
+- **Cross-Platform Token Vault**: Swaps credentials locally via Windows Credential Manager, macOS Keychain, or Linux `secret-tool` / local keyring fallback — switching sessions without repeating browser logins.
+- **Workspace Account Binding**: Bind specific folders/projects to preferred accounts with a 1-click switch banner when mismatched.
 
 ### Quota Tracking & Alerts
 - **Real-Time Usage**: Live progress bars and percentages for 5-hour and weekly request limits across Gemini and Claude / GPT models.
@@ -114,19 +114,19 @@ Customize settings via your editor's `settings.json`:
 
 ### From VSIX Package
 
-1. Download the latest `antigravity-account-switcher-1.4.5.vsix` from [GitHub Releases](https://github.com/BoyGR/antigravity-account-switcher/releases).
+1. Download the latest `antigravity-account-switcher-2.1.0.vsix` from [GitHub Releases](https://github.com/BoyGR/antigravity-account-switcher/releases).
 2. Install via editor:
    - **GUI**: In the Extensions view (`Ctrl+Shift+X`), click `...` at the top right and choose **Install from VSIX...**.
    - **CLI**:
      ```powershell
      # Visual Studio Code
-     code --install-extension antigravity-account-switcher-1.4.9.vsix
+     code --install-extension antigravity-account-switcher-2.1.0.vsix
 
      # Google Antigravity IDE
-     antigravity --install-extension antigravity-account-switcher-1.4.9.vsix
+     antigravity --install-extension antigravity-account-switcher-2.1.0.vsix
 
      # Cursor
-     cursor --install-extension antigravity-account-switcher-1.4.9.vsix
+     cursor --install-extension antigravity-account-switcher-2.1.0.vsix
      ```
 
 ---
@@ -146,12 +146,12 @@ npm run package:vsix
 
 ---
 
-> [!WARNING]
-> **Important Notice Regarding Google Sign-In & Terms of Service (ToS)**
+> [!NOTE]
+> **Sign-In Options & Account Safety**
 >
-> Some users have reported that authenticating via the extension's built-in **Direct Google OAuth Sign-In** can trigger Google's anti-abuse checks and result in Antigravity access being restricted for a Terms of Service violation.
->
-> **Safer recommended usage:** Sign in directly using the official **Google Antigravity IDE / official extension**, and use this extension primarily to monitor quotas and manage sessions detected locally. Please avoid using the built-in Direct Google Sign-In flow unless you understand and accept the risk.
+> The extension supports two ways to add accounts, which you can choose anytime (or set as your default in **Settings (⚙)** under **Default Add Account Method**):
+> - **Capture Active Session (Recommended · ToS-Safe):** Sign in directly through the official **Google Antigravity IDE / extension**, then capture and vault the session locally. Because authentication stays 100% inside the official client, this is the safest everyday workflow.
+> - **Direct Google Sign-In (Optional OAuth):** Opens Google OAuth in your browser directly from the extension. Some users have reported Google anti-abuse / Terms of Service (ToS) checks when using third-party OAuth flows, so a brief confirmation notice is shown before proceeding.
 
 ---
 

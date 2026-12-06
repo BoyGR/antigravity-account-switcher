@@ -120,7 +120,7 @@ export async function saveCurrentAccountMetadata(
             undefined,
         colorTag: existing?.colorTag,
         group: existing?.group,
-        plan: existing?.plan || current.plan,
+        plan: current.plan || existing?.plan,
         g1Tier: current.g1Tier || existing?.g1Tier,
         isPro: typeof current.isPro === "boolean" ? current.isPro : existing?.isPro,
         profilePictureUrl: current.profilePictureUrl || existing?.profilePictureUrl,

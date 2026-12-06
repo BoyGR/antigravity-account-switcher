@@ -80,3 +80,24 @@ export async function setActiveWorkspaceBinding(
         boundEmail: bindings[key],
     };
 }
+
+export async function clearWorkspaceBindingsForEmail(
+    context: vscode.ExtensionContext,
+    email: string,
+): Promise<void> {
+    const normalized = normalizeEmail(email);
+    if (!normalized) {
+        return;
+    }
+    const bindings = getAllWorkspaceBindings(context);
+    let changed = false;
+    for (const [wsPath, boundEmail] of Object.entries(bindings)) {
+        if (normalizeEmail(boundEmail) === normalized) {
+            delete bindings[wsPath];
+            changed = true;
+        }
+    }
+    if (changed) {
+        await context.globalState.update(WORKSPACE_BINDINGS_KEY, bindings);
+    }
+}

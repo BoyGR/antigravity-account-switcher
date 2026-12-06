@@ -43,6 +43,7 @@ export class QuotaMonitorService implements vscode.Disposable {
     private config: QuotaMonitorConfig;
     private notifiedDeduplicationKeys = new Set<string>();
     private resetAlarmTimers = new Map<string, NodeJS.Timeout>();
+    private previousRemainingByBucket = new Map<string, number>();
     private lastAutoRotationTime = 0;
     public onAudioChime?: (chime: "restored" | "warning") => Promise<void> | void;
 
@@ -176,6 +177,19 @@ export class QuotaMonitorService implements vscode.Disposable {
                 0,
                 Math.min(100, Math.round(bucket.remainingFraction * 100)),
             );
+
+            const bucketTrackKey = `${email.toLowerCase()}:${bucket.bucketId || bucket.displayName || "quota"}`;
+            const prevRemaining = this.previousRemainingByBucket.get(bucketTrackKey);
+            this.previousRemainingByBucket.set(bucketTrackKey, remainingPercent);
+
+            // Detect sudden/unexpected server-side quota reset (quota jumped upward significantly)
+            if (typeof prevRemaining === "number" && remainingPercent >= prevRemaining + 25) {
+                for (const k of Array.from(this.notifiedDeduplicationKeys)) {
+                    if (k.startsWith(`${email.toLowerCase()}:`)) {
+                        this.notifiedDeduplicationKeys.delete(k);
+                    }
+                }
+            }
 
             const baseBucketName = bucket.displayName || bucket.bucketId || "Quota";
             const modelGroupPrefix =

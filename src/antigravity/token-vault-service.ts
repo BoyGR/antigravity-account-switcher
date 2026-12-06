@@ -883,6 +883,59 @@ if ($success) {
     }
 
     /**
+     * Removes a specific account from the vault, optionally revoking its OAuth token
+     * with Google's official revocation endpoint first (best-effort).
+     */
+    public async revokeAndRemoveCredential(
+        email: string,
+        revokeOAuth = true,
+    ): Promise<{ removed: boolean; revoked: boolean }> {
+        const normalized = normalizeEmail(email);
+        if (!normalized) {
+            return { removed: false, revoked: false };
+        }
+
+        let revoked = false;
+        if (revokeOAuth) {
+            const record = await this.getCredentialRecord(normalized).catch(() => null);
+            if (record?.blobBase64) {
+                try {
+                    const jsonText = Buffer.from(record.blobBase64, "base64").toString("utf-8");
+                    const cred = JSON.parse(jsonText);
+                    const tokenToRevoke =
+                        cred?.token?.refresh_token ||
+                        cred?.refresh_token ||
+                        cred?.token?.access_token ||
+                        cred?.access_token;
+
+                    if (typeof tokenToRevoke === "string" && tokenToRevoke.trim()) {
+                        const controller = new AbortController();
+                        const timer = setTimeout(() => controller.abort(), 5000);
+                        try {
+                            const res = await fetch("https://oauth2.googleapis.com/revoke", {
+                                method: "POST",
+                                headers: {
+                                    "Content-Type": "application/x-www-form-urlencoded",
+                                },
+                                body: new URLSearchParams({ token: tokenToRevoke.trim() }).toString(),
+                                signal: controller.signal,
+                            });
+                            revoked = res.ok;
+                        } finally {
+                            clearTimeout(timer);
+                        }
+                    }
+                } catch {
+                    // Best-effort revocation; always proceed to remove local vault record
+                }
+            }
+        }
+
+        await this.removeCredential(normalized);
+        return { removed: true, revoked };
+    }
+
+    /**
      * Removes a specific account from the vault.
      */
     public async removeCredential(email: string): Promise<void> {

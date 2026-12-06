@@ -14,6 +14,7 @@ import {
     updateManagedAccountPicture,
 } from "../antigravity/account-registry";
 import { IdeStateService } from "../antigravity/ide-state-service";
+import { formatFriendlyErrorMessage } from "../antigravity/error-utils";
 
 import {
     getManagedAccountUsageSnapshots,
@@ -27,10 +28,12 @@ import {
     AntigravityQuotaSummarySnapshot,
     getAntigravityCurrentAccount,
     getAntigravityQuotaSummary,
+    signOutFromAntigravity,
 } from "../antigravity/hub-auth-client";
 import { attachDetectedImageQuota } from "../antigravity/image-quota-detector";
 import { BucketBurnRate, recordAndComputeBurnRates } from "../antigravity/burn-rate-service";
 import {
+    clearWorkspaceBindingsForEmail,
     getActiveWorkspaceBinding,
     setActiveWorkspaceBinding,
     WorkspaceBindingInfo,
@@ -108,6 +111,8 @@ interface AccountSwitcherPreferences {
 
     allowDirectGoogleOAuth?: boolean;
 
+    addAccountMethod?: "ask" | "local" | "oauth";
+
     autoSwitchTriggerBucket?: "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt";
 
     autoSwitchThresholdPercent?: number;
@@ -134,6 +139,8 @@ type WebviewMessage =
     | {
           type: "removeAccount";
           email: string;
+          signOutActive?: boolean;
+          revokeToken?: boolean;
       }
     | {
           type: "openExternal";
@@ -172,6 +179,10 @@ type WebviewMessage =
           email?: string;
       }
     | {
+          type: "setAddAccountMethod";
+          method: "ask" | "local" | "oauth";
+      }
+    | {
           type: "saveSettings";
           preferences: {
               theme: ThemePreference;
@@ -190,6 +201,7 @@ type WebviewMessage =
               proxyUrl?: string;
               proxyStrictSSL?: boolean;
               allowDirectGoogleOAuth?: boolean;
+              addAccountMethod?: "ask" | "local" | "oauth";
               autoSwitchTriggerBucket?: "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt";
               autoSwitchThresholdPercent?: number;
               autoSwitchGroupPriority?: string;
@@ -475,9 +487,7 @@ export class AntigravityAccountWebviewProvider
                         await this.handleMessage(message);
                     } catch (error) {
                         const text =
-                            error instanceof Error
-                                ? error.message
-                                : String(error);
+                            formatFriendlyErrorMessage(error);
 
                         vscode.window.showErrorMessage(
                             `Antigravity Account Switcher: ${text}`,
@@ -606,9 +616,7 @@ export class AntigravityAccountWebviewProvider
                 await inspectAntigravityHub();
         } catch (runtimeError) {
             error =
-                runtimeError instanceof Error
-                    ? runtimeError.message
-                    : String(runtimeError);
+                formatFriendlyErrorMessage(runtimeError);
         }
 
         try {
@@ -619,9 +627,7 @@ export class AntigravityAccountWebviewProvider
                 undefined;
         } catch (accountError) {
             error =
-                accountError instanceof Error
-                    ? accountError.message
-                    : String(accountError);
+                formatFriendlyErrorMessage(accountError);
 
             // Retain existing active account if already known rather than resetting to disconnected
             if (this.snapshot.current) {
@@ -685,10 +691,12 @@ export class AntigravityAccountWebviewProvider
                     usage,
                 );
             } catch (usageReadError) {
-                usageError =
+                const rawUsageError =
                     usageReadError instanceof Error
                         ? usageReadError.message
                         : String(usageReadError);
+                usageError =
+                    formatFriendlyErrorMessage(usageReadError);
 
                 if (current?.email) {
                     const normalizedEmail = current.email.trim().toLowerCase();
@@ -698,8 +706,8 @@ export class AntigravityAccountWebviewProvider
                     }
                 }
 
-                if (current?.email && usageError) {
-                    this.maybePromptVerificationWindow(current.email, usageError);
+                if (current?.email && rawUsageError) {
+                    this.maybePromptVerificationWindow(current.email, rawUsageError);
                 }
             }
         }
@@ -1062,16 +1070,32 @@ export class AntigravityAccountWebviewProvider
                 return;
 
             case "removeAccount": {
-                const currentEmail = this.snapshot.current?.email;
-                if (
-                    currentEmail &&
-                    message.email &&
-                    currentEmail.trim().toLowerCase() === message.email.trim().toLowerCase()
-                ) {
+                const targetLower = message.email.trim().toLowerCase();
+                const currentEmail = this.snapshot.current?.email?.trim().toLowerCase();
+                const isRemovingActive = Boolean(currentEmail && targetLower && currentEmail === targetLower);
+
+                if (isRemovingActive && !message.signOutActive) {
                     vscode.window.showWarningMessage(
-                        "Cannot remove the currently active account. Please sign out first.",
+                        "Cannot remove the currently active account without signing out first.",
                     );
                     return;
+                }
+
+                if (isRemovingActive && message.signOutActive) {
+                    await signOutFromAntigravity().catch(() => undefined);
+                    await syncAntigravityUi().catch(() => undefined);
+                    this.snapshot = {
+                        ...this.snapshot,
+                        current: undefined,
+                        usage: undefined,
+                        usageError: undefined,
+                    };
+                }
+
+                if (this.tokenVault) {
+                    await this.tokenVault
+                        .revokeAndRemoveCredential(message.email, message.revokeToken !== false)
+                        .catch(() => undefined);
                 }
 
                 await removeManagedAccount(
@@ -1093,11 +1117,16 @@ export class AntigravityAccountWebviewProvider
                     message.email,
                 );
 
-                if (this.tokenVault) {
-                    await this.tokenVault.removeCredential(message.email).catch(() => undefined);
-                }
+                await clearWorkspaceBindingsForEmail(
+                    this.context,
+                    message.email,
+                );
 
-                await this.refreshLocalAccounts();
+                if (isRemovingActive) {
+                    await this.refresh(false);
+                } else {
+                    await this.refreshLocalAccounts();
+                }
                 return;
             }
 
@@ -1179,6 +1208,23 @@ export class AntigravityAccountWebviewProvider
                 );
                 await this.refreshLocalAccounts();
                 return;
+
+            case "setAddAccountMethod": {
+                const method = ["ask", "local", "oauth"].includes(message.method)
+                    ? message.method
+                    : "ask";
+                const currentPrefs = this.getStoredPreferences();
+                await this.savePreferences({
+                    ...currentPrefs,
+                    showCurrent: currentPrefs.showCurrent ?? !currentPrefs.hideCurrent,
+                    showSaved: currentPrefs.showSaved ?? !currentPrefs.hideSaved,
+                    showRuntime: currentPrefs.showRuntime ?? !currentPrefs.hideRuntime,
+                    addAccountMethod: method,
+                    allowDirectGoogleOAuth: method === "oauth" ? true : currentPrefs.allowDirectGoogleOAuth,
+                });
+                await this.postState(false);
+                return;
+            }
 
             case "saveSettings":
                 await this.savePreferences(
@@ -1393,6 +1439,11 @@ export class AntigravityAccountWebviewProvider
                 ? input.allowDirectGoogleOAuth
                 : false;
 
+        const addAccountMethod =
+            ["ask", "local", "oauth"].includes(input.addAccountMethod as string)
+                ? (input.addAccountMethod as "ask" | "local" | "oauth")
+                : "ask";
+
         const autoSwitchTriggerBucket =
             ["any", "gemini-5h", "gemini-weekly", "claude-gpt"].includes(input.autoSwitchTriggerBucket as string)
                 ? (input.autoSwitchTriggerBucket as "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt")
@@ -1432,6 +1483,7 @@ export class AntigravityAccountWebviewProvider
             proxyUrl,
             proxyStrictSSL,
             allowDirectGoogleOAuth,
+            addAccountMethod,
             autoSwitchTriggerBucket,
             autoSwitchThresholdPercent,
             autoSwitchGroupPriority,
@@ -1490,6 +1542,7 @@ export class AntigravityAccountWebviewProvider
             proxyUrl?: string;
             proxyStrictSSL?: boolean;
             allowDirectGoogleOAuth?: boolean;
+            addAccountMethod?: "ask" | "local" | "oauth";
             autoSwitchTriggerBucket?: "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt";
             autoSwitchThresholdPercent?: number;
             autoSwitchGroupPriority?: string;
@@ -1521,6 +1574,7 @@ export class AntigravityAccountWebviewProvider
         const config = vscode.workspace.getConfiguration("boygr.antigravityAccountSwitcher");
         await config.update("enableInstantSwitch", preferences.enableInstantSwitch, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
         await config.update("allowDirectGoogleOAuth", preferences.allowDirectGoogleOAuth, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
+        await config.update("addAccountMethod", preferences.addAccountMethod, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
         await config.update("autoSwitchTriggerBucket", preferences.autoSwitchTriggerBucket, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
         await config.update("autoSwitchThresholdPercent", preferences.autoSwitchThresholdPercent, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
         await config.update("autoSwitchGroupPriority", preferences.autoSwitchGroupPriority, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);

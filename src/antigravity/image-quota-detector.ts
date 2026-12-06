@@ -207,11 +207,13 @@ export async function attachDetectedImageQuota(
     };
     const byEmail: Record<string, DetectedImageQuotaEvent> = { ...(stored.byEmail || {}) };
 
-    // Prune expired entries
+    // Prune expired entries and remember accounts whose cooldown has elapsed
+    const elapsedByEmail: Record<string, boolean> = { ...(stored as { elapsedByEmail?: Record<string, boolean> }).elapsedByEmail };
     let dirty = false;
     for (const [key, evt] of Object.entries(byEmail)) {
         if (!evt || evt.resetAtMs <= now) {
             delete byEmail[key];
+            elapsedByEmail[key] = true;
             dirty = true;
         }
     }
@@ -229,6 +231,7 @@ export async function attachDetectedImageQuota(
         if (isNewEvent) {
             // Attribute newly observed 429 event to the currently active account
             byEmail[normalizedEmail] = detected;
+            delete elapsedByEmail[normalizedEmail];
             lastAttributedEventMs = detected.detectedAtMs;
             lastAttributedEmail = normalizedEmail;
             dirty = true;
@@ -240,13 +243,15 @@ export async function attachDetectedImageQuota(
     if (dirty) {
         await context.globalState.update(IMAGE_QUOTA_STATE_KEY, {
             byEmail,
+            elapsedByEmail,
             lastAttributedEventMs,
             lastAttributedEmail,
-        } satisfies StoredImageQuotaState);
+        } as StoredImageQuotaState & { elapsedByEmail: Record<string, boolean> });
     }
 
     const activeEvent = byEmail[normalizedEmail];
     const isRateLimited = Boolean(activeEvent && activeEvent.resetAtMs > now);
+    const cooldownElapsed = !isRateLimited && Boolean(elapsedByEmail[normalizedEmail]);
 
     // Attach directly inside the Gemini Models group (right below Weekly and 5h)
     const geminiIdx = snapshot.groups.findIndex(g => {
@@ -269,9 +274,11 @@ export async function attachDetectedImageQuota(
         groupDisplayName: targetGroupName,
         description: isRateLimited
             ? "Rate-limited (HTTP 429) — auto-detected from recent image generation"
-            : "Image generation quota available",
+            : cooldownElapsed
+                ? "Cooldown elapsed — ready to retry"
+                : "Not tested yet — status updates automatically if a 429 limit occurs",
         window: "image-generator",
-        remainingFraction: isRateLimited ? 0 : 1,
+        remainingFraction: isRateLimited ? 0 : cooldownElapsed ? 1 : undefined,
         resetTime: isRateLimited ? activeEvent!.resetTime : undefined,
     };
 
