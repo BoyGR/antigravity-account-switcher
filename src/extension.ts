@@ -19,6 +19,11 @@ import { registerBackupAccountsCommands } from "./commands/backup-accounts";
 import { registerRecoveryCommands } from "./commands/recovery";
 import { registerExportAnalyticsCommand } from "./commands/export-analytics";
 import { registerTokenVaultCommands } from "./commands/token-vault-commands";
+import { getManagedAccounts } from "./antigravity/account-registry";
+import {
+    getActiveWorkspaceBinding,
+    setActiveWorkspaceBinding,
+} from "./antigravity/workspace-binding-service";
 import { AntigravityStatusBarManager } from "./status-bar/status-bar-manager";
 import { registerAntigravityAccountWebview } from "./views/account-webview-provider";
 import { TokenVaultService } from "./antigravity/token-vault-service";
@@ -126,6 +131,47 @@ export function activate(
             },
         );
 
+    const bindWorkspaceCommand =
+        vscode.commands.registerCommand(
+            "boygr.antigravityAccountSwitcher.bindWorkspaceAccount",
+            async () => {
+                const binding = getActiveWorkspaceBinding(context);
+                if (!binding) {
+                    vscode.window.showWarningMessage(
+                        "Open a workspace folder first to bind an Antigravity account.",
+                    );
+                    return;
+                }
+                const saved = getManagedAccounts(context);
+                const picks: Array<{ label: string; description?: string; email?: string }> = [
+                    {
+                        label: "$(circle-slash) Clear Workspace Binding",
+                        description: binding.boundEmail ? `Currently bound to ${binding.boundEmail}` : "No account bound",
+                        email: undefined,
+                    },
+                    ...saved.map(acc => ({
+                        label: acc.label ? `${acc.label} (${acc.email})` : acc.email,
+                        description: binding.boundEmail === acc.email.toLowerCase() ? "(Bound)" : acc.group,
+                        email: acc.email,
+                    })),
+                ];
+
+                const chosen = await vscode.window.showQuickPick(picks, {
+                    placeHolder: `Bind an Antigravity account to workspace "${binding.workspaceName}"`,
+                });
+                if (!chosen) {
+                    return;
+                }
+                await setActiveWorkspaceBinding(context, chosen.email);
+                await accountWebview.refresh();
+                vscode.window.showInformationMessage(
+                    chosen.email
+                        ? `Bound workspace "${binding.workspaceName}" to ${chosen.email}.`
+                        : `Cleared account binding for workspace "${binding.workspaceName}".`,
+                );
+            },
+        );
+
     context.subscriptions.push(
         statusBarManager,
         statusBarMenuCommand,
@@ -135,6 +181,7 @@ export function activate(
         refreshCommand,
         exportAnalyticsCommand,
         quotaOverviewCommand,
+        bindWorkspaceCommand,
         ...tokenVaultCommands,
         ...backupCommands,
         ...recoveryCommands,

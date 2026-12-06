@@ -2,7 +2,7 @@
     "name": "antigravity-account-switcher",
     "displayName": "Antigravity Account Switcher",
     "description": "Manage and switch Google accounts used by Google Antigravity across Visual Studio Code, Google Antigravity IDE, Cursor, and other VS Code-compatible editors through Antigravity's existing authentication flow.",
-    "version": "1.5.0",
+    "version": "2.0.0",
     "publisher": "boygr",
     "author": {
         "name": "Boy Gilang Ramadhan",
@@ -170,6 +170,12 @@
                 "title": "Clear Stored Token Vault...",
                 "category": "Antigravity Account Switcher",
                 "icon": "$(key)"
+            },
+            {
+                "command": "boygr.antigravityAccountSwitcher.bindWorkspaceAccount",
+                "title": "Bind Account to Current Workspace...",
+                "category": "Antigravity Account Switcher",
+                "icon": "$(pinned)"
             }
         ],
         "icons": {
@@ -225,6 +231,11 @@
                 "command": "boygr.antigravityAccountSwitcher.refreshAccountsView",
                 "key": "alt+shift+a",
                 "mac": "cmd+alt+shift+a"
+            },
+            {
+                "command": "boygr.antigravityAccountSwitcher.switchAccount",
+                "key": "ctrl+alt+s",
+                "mac": "cmd+alt+s"
             }
         ],
         "configuration": {
@@ -353,6 +364,52 @@
                     "type": "boolean",
                     "default": true,
                     "description": "Enforce strict SSL/TLS certificate verification when routing through proxy."
+                },
+                "boygr.antigravityAccountSwitcher.allowDirectGoogleOAuth": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Allow third-party Direct Google OAuth Sign-In inside the extension (opt-in; disabled by default in favor of ToS-safe Local-First session capture)."
+                },
+                "boygr.antigravityAccountSwitcher.autoSwitchTriggerBucket": {
+                    "type": "string",
+                    "default": "any",
+                    "enum": [
+                        "any",
+                        "gemini-5h",
+                        "gemini-weekly",
+                        "claude-gpt"
+                    ],
+                    "enumDescriptions": [
+                        "Any primary quota bucket",
+                        "Gemini 5-hour limit only",
+                        "Gemini Weekly limit only",
+                        "Claude + GPT limits only"
+                    ],
+                    "description": "Which quota bucket triggers Smart Auto-Switch / exhaustion rotation."
+                },
+                "boygr.antigravityAccountSwitcher.autoSwitchThresholdPercent": {
+                    "type": "integer",
+                    "default": 0,
+                    "enum": [
+                        0,
+                        5,
+                        10,
+                        15,
+                        20
+                    ],
+                    "enumDescriptions": [
+                        "0% (Only when exhausted)",
+                        "5% remaining",
+                        "10% remaining",
+                        "15% remaining",
+                        "20% remaining"
+                    ],
+                    "description": "Remaining quota percentage that triggers Smart Auto-Switch rotation."
+                },
+                "boygr.antigravityAccountSwitcher.autoSwitchGroupPriority": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Comma-separated account group priority order for Smart Auto-Switch (e.g. 'Work, Personal')."
                 }
             }
         }

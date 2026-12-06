@@ -2,6 +2,32 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
+## [2.0.0] - 2026-12-03
+
+### Major Redesign & New Features
+- **Linear Precision UI Overhaul**:
+  - Complete Activity Bar redesign with a compact top status strip, segmented 3-tab navigation (**Overview** / **Accounts** / **Matrix**), hairline dividers, crisp CSP-safe SVG progress bars, monospace `tabular-nums` telemetry, and inline expandable per-model drawers (`14 models`, `6 models`).
+  - Inline Quota Matrix tab with clean search and sort controls (`Highest Quota`, `Earliest Reset`, `Name`).
+- **Workspace / Project Account Binding**:
+  - Bind any saved Google Antigravity account to the active workspace folder (`Bind workspace` toggle in Overview or Command Palette: `Bind Account to Current Workspace...`).
+  - Displays a non-intrusive mismatch banner with a 1-click `Switch` button whenever the active account differs from the workspace's bound account.
+- **Zero-OAuth / Local-First Capture Mode (ToS-Safe by Default)**:
+  - **Add Account** now defaults to **Local-First Session Capture** (sign in via official Antigravity IDE/extension, then capture & vault locally without third-party OAuth).
+  - Direct Google OAuth Sign-In is now opt-in via Settings (`allowDirectGoogleOAuth`, disabled by default) and protected by an in-webview ToS warning modal.
+- **Smart Auto-Switch Policy Engine**:
+  - Configurable rotation trigger bucket (`Any primary quota`, `Gemini 5-hour only`, `Gemini Weekly only`, `Claude + GPT only`), custom threshold (`0%`–`20%`), and comma-separated group rotation priority (e.g. `Work, Personal`).
+- **Quota Burn-Rate & Time-to-Empty Estimation**:
+  - Tracks rolling quota deltas across refreshes and displays live consumption pace & estimated time remaining (e.g. `−12.5%/h · ~2h 15m left`) beneath active quota bars.
+- **Keyboard-First Quick Switcher (`Ctrl+Alt+S` / `Cmd+Alt+S`) & Pin Favorite Accounts**:
+  - Upgraded the Quick Switcher QuickPick to show pinned accounts first, workspace binding, `Instant` vault status, and live Gemini / Claude+GPT quota percentages.
+  - Added a Pin button on Saved Account cards so favorite accounts stay pinned to the top.
+
+### Upgrade Note (from v1.x)
+- Existing saved accounts, labels, groups, and quota history from `v1.x` are preserved automatically — no manual reset required.
+- If you previously added accounts using third-party Direct Google OAuth and want to switch fully to the new ToS-safe **Local-First** capture flow, you can optionally click **Clear Vault** in Settings and re-capture your official Antigravity sessions locally.
+
+---
+
 ## [1.5.0] - 2026-12-03
 
 ### Added & Improved

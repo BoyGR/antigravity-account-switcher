@@ -7,6 +7,7 @@ import {
     removeManagedAccount,
     removeManagedAccountQuotaSnapshot,
     saveCurrentAccountMetadata,
+    toggleManagedAccountPin,
     updateManagedAccountColorTag,
     updateManagedAccountGroup,
     updateManagedAccountLabel,
@@ -28,6 +29,12 @@ import {
     getAntigravityQuotaSummary,
 } from "../antigravity/hub-auth-client";
 import { attachDetectedImageQuota } from "../antigravity/image-quota-detector";
+import { BucketBurnRate, recordAndComputeBurnRates } from "../antigravity/burn-rate-service";
+import {
+    getActiveWorkspaceBinding,
+    setActiveWorkspaceBinding,
+    WorkspaceBindingInfo,
+} from "../antigravity/workspace-binding-service";
 import {
     AntigravityHubStatus,
     inspectAntigravityHub,
@@ -98,6 +105,14 @@ interface AccountSwitcherPreferences {
     proxyUrl?: string;
 
     proxyStrictSSL?: boolean;
+
+    allowDirectGoogleOAuth?: boolean;
+
+    autoSwitchTriggerBucket?: "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt";
+
+    autoSwitchThresholdPercent?: number;
+
+    autoSwitchGroupPriority?: string;
 }
 
 interface ResolvedAccountSwitcherPreferences
@@ -149,6 +164,14 @@ type WebviewMessage =
     | { type: "exportQuotaAnalytics" }
     | { type: "clearTokenVault" }
     | {
+          type: "togglePin";
+          email: string;
+      }
+    | {
+          type: "setWorkspaceBinding";
+          email?: string;
+      }
+    | {
           type: "saveSettings";
           preferences: {
               theme: ThemePreference;
@@ -166,6 +189,10 @@ type WebviewMessage =
               proxyMode?: ProxyMode;
               proxyUrl?: string;
               proxyStrictSSL?: boolean;
+              allowDirectGoogleOAuth?: boolean;
+              autoSwitchTriggerBucket?: "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt";
+              autoSwitchThresholdPercent?: number;
+              autoSwitchGroupPriority?: string;
           };
       };
 
@@ -193,6 +220,10 @@ interface AccountSwitcherSnapshot {
     vaultedEmails?: string[];
 
     isVaultSupported?: boolean;
+
+    burnRates?: Record<string, BucketBurnRate>;
+
+    workspaceBinding?: WorkspaceBindingInfo | null;
 }
 
 export type AntigravityConnectionState =
@@ -746,6 +777,13 @@ export class AntigravityAccountWebviewProvider
             }
         }
 
+        let burnRates: Record<string, BucketBurnRate> = {};
+        if (current?.email && usage) {
+            burnRates = await recordAndComputeBurnRates(this.context, current.email, usage).catch(() => ({}));
+        }
+
+        const workspaceBinding = getActiveWorkspaceBinding(this.context);
+
         this.snapshot = {
 
             current,
@@ -758,6 +796,8 @@ export class AntigravityAccountWebviewProvider
             quotaHistory: getAllAccountsQuotaHistory(this.context, 7),
             vaultedEmails,
             isVaultSupported: this.tokenVault?.isSupported() === true,
+            burnRates,
+            workspaceBinding,
         };
 
         this.statusBarManager?.update(
@@ -889,6 +929,7 @@ export class AntigravityAccountWebviewProvider
                 ),
             quotaHistory: getAllAccountsQuotaHistory(this.context, 7),
             vaultedEmails,
+            workspaceBinding: getActiveWorkspaceBinding(this.context),
         };
 
         await this.postState(
@@ -1123,6 +1164,22 @@ export class AntigravityAccountWebviewProvider
                 await this.refresh(false);
                 return;
 
+            case "togglePin":
+                await toggleManagedAccountPin(
+                    this.context,
+                    message.email,
+                );
+                await this.refreshLocalAccounts();
+                return;
+
+            case "setWorkspaceBinding":
+                await setActiveWorkspaceBinding(
+                    this.context,
+                    message.email,
+                );
+                await this.refreshLocalAccounts();
+                return;
+
             case "saveSettings":
                 await this.savePreferences(
                     message.preferences,
@@ -1331,6 +1388,28 @@ export class AntigravityAccountWebviewProvider
                 ? input.proxyStrictSSL
                 : (DEFAULT_PREFERENCES.proxyStrictSSL ?? true);
 
+        const allowDirectGoogleOAuth =
+            typeof input.allowDirectGoogleOAuth === "boolean"
+                ? input.allowDirectGoogleOAuth
+                : false;
+
+        const autoSwitchTriggerBucket =
+            ["any", "gemini-5h", "gemini-weekly", "claude-gpt"].includes(input.autoSwitchTriggerBucket as string)
+                ? (input.autoSwitchTriggerBucket as "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt")
+                : "any";
+
+        const autoSwitchThresholdPercent =
+            typeof input.autoSwitchThresholdPercent === "number" &&
+            input.autoSwitchThresholdPercent >= 0 &&
+            input.autoSwitchThresholdPercent <= 30
+                ? input.autoSwitchThresholdPercent
+                : 0;
+
+        const autoSwitchGroupPriority =
+            typeof input.autoSwitchGroupPriority === "string"
+                ? input.autoSwitchGroupPriority.trim()
+                : "";
+
         return {
             version: 1,
             theme,
@@ -1352,6 +1431,10 @@ export class AntigravityAccountWebviewProvider
             proxyMode,
             proxyUrl,
             proxyStrictSSL,
+            allowDirectGoogleOAuth,
+            autoSwitchTriggerBucket,
+            autoSwitchThresholdPercent,
+            autoSwitchGroupPriority,
         };
     }
 
@@ -1406,6 +1489,10 @@ export class AntigravityAccountWebviewProvider
             proxyMode?: ProxyMode;
             proxyUrl?: string;
             proxyStrictSSL?: boolean;
+            allowDirectGoogleOAuth?: boolean;
+            autoSwitchTriggerBucket?: "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt";
+            autoSwitchThresholdPercent?: number;
+            autoSwitchGroupPriority?: string;
         },
     ): Promise<void> {
         const preferences =
@@ -1426,10 +1513,17 @@ export class AntigravityAccountWebviewProvider
             smartQuotaFallback: preferences.smartQuotaFallback,
             autoRoundRobin: preferences.autoRoundRobin,
             enableQuotaAudio: preferences.enableQuotaAudio,
+            autoSwitchTriggerBucket: preferences.autoSwitchTriggerBucket,
+            autoSwitchThresholdPercent: preferences.autoSwitchThresholdPercent,
+            autoSwitchGroupPriority: preferences.autoSwitchGroupPriority,
         });
 
         const config = vscode.workspace.getConfiguration("boygr.antigravityAccountSwitcher");
         await config.update("enableInstantSwitch", preferences.enableInstantSwitch, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
+        await config.update("allowDirectGoogleOAuth", preferences.allowDirectGoogleOAuth, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
+        await config.update("autoSwitchTriggerBucket", preferences.autoSwitchTriggerBucket, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
+        await config.update("autoSwitchThresholdPercent", preferences.autoSwitchThresholdPercent, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
+        await config.update("autoSwitchGroupPriority", preferences.autoSwitchGroupPriority, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
         if (typeof preferences.showQuotaAnalytics === "boolean") {
             await config.update("showQuotaAnalytics", preferences.showQuotaAnalytics, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
         }

@@ -4,6 +4,8 @@ import {
     switchAntigravityAccount,
 } from "../antigravity/account-switcher";
 import { getManagedAccounts } from "../antigravity/account-registry";
+import { getManagedAccountUsageSnapshots } from "../antigravity/quota-summary-store";
+import { getActiveWorkspaceBinding } from "../antigravity/workspace-binding-service";
 import { getAntigravityCurrentAccount } from "../antigravity/hub-auth-client";
 import { syncAntigravityUi } from "../antigravity/ui-sync";
 import { TokenVaultService } from "../antigravity/token-vault-service";
@@ -57,20 +59,44 @@ export function registerSwitchAccountCommand(
                         }
 
                         const currentAccount = await getAntigravityCurrentAccount().catch(() => undefined);
+                        const snapshots = getManagedAccountUsageSnapshots(context);
+                        const wsBinding = getActiveWorkspaceBinding(context);
                         const items = await Promise.all(savedAccounts.map(async account => {
+                            const norm = account.email.toLowerCase();
                             const isCurrent =
-                                currentAccount?.email?.toLowerCase() === account.email.toLowerCase();
+                                currentAccount?.email?.toLowerCase() === norm;
+                            const isBound = wsBinding?.boundEmail === norm;
                             const isVaulted = tokenVault
                                 ? await tokenVault.hasCredential(account.email).catch(() => false)
                                 : false;
+
+                            const snap = snapshots[norm];
+                            const geminiGroup = snap?.groups?.find(g => String(g.displayName || "").toLowerCase().includes("gemini"));
+                            const claudeGroup = snap?.groups?.find(g => /claude|gpt/i.test(String(g.displayName || "")));
+                            const gW = geminiGroup?.buckets?.find(b => String(b.window || "").toLowerCase() === "weekly")?.remainingFraction;
+                            const g5 = geminiGroup?.buckets?.find(b => String(b.window || "").toLowerCase() === "5h")?.remainingFraction;
+                            const cW = claudeGroup?.buckets?.find(b => String(b.window || "").toLowerCase() === "weekly")?.remainingFraction;
+
+                            const quotaParts: string[] = [];
+                            if (typeof gW === "number" || typeof g5 === "number") {
+                                const wStr = typeof gW === "number" ? `W ${Math.round(gW * 100)}%` : "";
+                                const hStr = typeof g5 === "number" ? `5h ${Math.round(g5 * 100)}%` : "";
+                                quotaParts.push(`Gemini ${[wStr, hStr].filter(Boolean).join(" · ")}`);
+                            }
+                            if (typeof cW === "number") {
+                                quotaParts.push(`Claude+GPT ${Math.round(cW * 100)}%`);
+                            }
+
+                            const prefix = account.pinned ? "$(pinned) " : "";
                             return {
-                                label: account.label
-                                    ? `${account.label} (${account.email})`
-                                    : account.email,
+                                label: `${prefix}${account.label ? `${account.label} (${account.email})` : account.email}`,
                                 description: [
-                                    isCurrent ? "(Active)" : undefined,
-                                    isVaulted ? "Instant" : undefined,
+                                    isCurrent ? "$(check) Active" : undefined,
+                                    isBound ? "$(folder) Workspace" : undefined,
+                                    isVaulted ? "$(key) Instant" : undefined,
+                                    account.group ? `[${account.group}]` : undefined,
                                 ].filter(Boolean).join(" · ") || undefined,
+                                detail: quotaParts.length > 0 ? quotaParts.join("   |   ") : undefined,
                                 account: {
                                     email: account.email,
                                     label: account.label,
@@ -79,7 +105,9 @@ export function registerSwitchAccountCommand(
                         }));
 
                         const selected = await vscode.window.showQuickPick(items, {
-                            placeHolder: "Select an Antigravity account to switch to",
+                            placeHolder: "Quick Switch Antigravity Account (Ctrl+Alt+S)",
+                            matchOnDescription: true,
+                            matchOnDetail: true,
                         });
 
                         if (!selected) {

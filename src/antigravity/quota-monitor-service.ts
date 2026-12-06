@@ -23,6 +23,9 @@ export interface QuotaMonitorConfig {
     autoSwitchOnExhaustion?: boolean;
     autoRoundRobin?: boolean;
     enableQuotaAudio?: boolean;
+    autoSwitchTriggerBucket?: "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt";
+    autoSwitchThresholdPercent?: number;
+    autoSwitchGroupPriority?: string;
 }
 
 /**
@@ -184,7 +187,13 @@ export class QuotaMonitorService implements vscode.Disposable {
             const resetKey = bucket.resetTime || "ongoing";
             const dedupKey = `${email.toLowerCase()}:${bucketIdentifier}:${resetKey}`;
 
-            if (remainingPercent === 0) {
+            const autoSwitchThreshold = Math.max(
+                0,
+                Math.min(30, this.config.autoSwitchThresholdPercent ?? 0),
+            );
+            const matchesAutoSwitch = this.matchesAutoSwitchTrigger(bucket);
+
+            if (remainingPercent <= autoSwitchThreshold && matchesAutoSwitch) {
                 const exhaustKey = `${email.toLowerCase()}:${bucketIdentifier}:exhausted:${resetKey}`;
                 if (!this.notifiedDeduplicationKeys.has(exhaustKey)) {
                     this.notifiedDeduplicationKeys.add(exhaustKey);
@@ -193,7 +202,7 @@ export class QuotaMonitorService implements vscode.Disposable {
                         bucket,
                         bucketIdentifier,
                         windowLabel,
-                        remainingPercent: 0,
+                        remainingPercent,
                         dedupKey: exhaustKey,
                     });
                     if (bucket.resetTime) {
@@ -398,6 +407,81 @@ export class QuotaMonitorService implements vscode.Disposable {
         return `${buckets.length} limits exhausted (${shown}, +${remainingCount} more)`;
     }
 
+    private matchesAutoSwitchTrigger(bucket: AntigravityQuotaSummaryBucket): boolean {
+        const rawWin = String(bucket.window || "").toLowerCase();
+        if (rawWin === "image-generator") {
+            return false;
+        }
+        const policy = this.config.autoSwitchTriggerBucket || "any";
+        if (policy === "any") {
+            return true;
+        }
+        const group = String(bucket.groupDisplayName || "").toLowerCase();
+        const isGemini = group.includes("gemini") || String(bucket.bucketId || "").toLowerCase().includes("gemini");
+        const isClaudeGpt = group.includes("claude") || group.includes("gpt") || String(bucket.bucketId || "").toLowerCase().includes("3p");
+
+        if (policy === "gemini-5h") {
+            return isGemini && rawWin === "5h";
+        }
+        if (policy === "gemini-weekly") {
+            return isGemini && rawWin === "weekly";
+        }
+        if (policy === "claude-gpt") {
+            return isClaudeGpt;
+        }
+        return true;
+    }
+
+    private pickBestCandidate(
+        otherAccounts: ReturnType<typeof getManagedAccounts>,
+        usageSnapshots: ReturnType<typeof getManagedAccountUsageSnapshots>,
+        minPercent: number,
+    ): { email: string; label?: string; percent: number } | undefined {
+        const priorityGroups = (this.config.autoSwitchGroupPriority || "")
+            .split(",")
+            .map(g => g.trim().toLowerCase())
+            .filter(Boolean);
+
+        const groupRank = (group?: string): number => {
+            if (priorityGroups.length === 0) {
+                return 0;
+            }
+            const norm = (group || "").trim().toLowerCase();
+            const idx = priorityGroups.indexOf(norm);
+            return idx >= 0 ? idx : priorityGroups.length;
+        };
+
+        let best: { email: string; label?: string; percent: number; rank: number; pinned: boolean } | undefined;
+
+        for (const candidate of otherAccounts) {
+            const pct = getAccountRemainingPercent(
+                usageSnapshots[candidate.email.toLowerCase()],
+            );
+            if (typeof pct !== "number" || pct <= minPercent) {
+                continue;
+            }
+            const rank = groupRank(candidate.group);
+            const pinned = Boolean(candidate.pinned);
+
+            if (
+                !best ||
+                rank < best.rank ||
+                (rank === best.rank && pct > best.percent) ||
+                (rank === best.rank && pct === best.percent && pinned && !best.pinned)
+            ) {
+                best = {
+                    email: candidate.email,
+                    label: candidate.label,
+                    percent: pct,
+                    rank,
+                    pinned,
+                };
+            }
+        }
+
+        return best ? { email: best.email, label: best.label, percent: best.percent } : undefined;
+    }
+
     private async handleAggregatedExhaustion(
         email: string,
         exhaustedBuckets: Array<{
@@ -412,23 +496,7 @@ export class QuotaMonitorService implements vscode.Disposable {
             acc => acc.email.toLowerCase() !== email.toLowerCase(),
         );
 
-        let bestCandidate: { email: string; label?: string; percent: number } | undefined;
-        let maxPercent = -1;
-        for (const candidate of otherAccounts) {
-            const candidatePercent = getAccountRemainingPercent(
-                usageSnapshots[candidate.email.toLowerCase()],
-            );
-            if (typeof candidatePercent === "number" && candidatePercent > 0) {
-                if (candidatePercent > maxPercent) {
-                    maxPercent = candidatePercent;
-                    bestCandidate = {
-                        email: candidate.email,
-                        label: candidate.label,
-                        percent: candidatePercent,
-                    };
-                }
-            }
-        }
+        const bestCandidate = this.pickBestCandidate(otherAccounts, usageSnapshots, 0);
 
         // Auto-round-robin: switch immediately on first exhausted bucket, then notify once
         if (this.config.autoRoundRobin && bestCandidate) {

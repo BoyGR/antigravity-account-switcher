@@ -149,6 +149,14 @@
 
         modelInfoPopover:
             null,
+
+        activeTab:
+            "overview",
+
+        expandedFamilies: {
+            gemini: false,
+            claudeGpt: false,
+        },
     };
 
 
@@ -1669,6 +1677,18 @@
                 <svg ${common}>
                     <circle cx="8" cy="8" r="5.75" stroke="currentColor" stroke-width="1.25"/>
                     <path d="M8 7.2v3.6M8 5.2h.01" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                </svg>
+            `,
+
+            pin: `
+                <svg ${common}>
+                    <path d="M9.8 2.6 13.4 6.2 11.7 7.9 10.6 7.4 7.7 10.3 8.2 11.6 6.8 13 4.9 11.1 2.4 13.6 4.9 11.1 3 9.2 4.4 7.8 5.7 8.3 8.6 5.4 8.1 4.3 9.8 2.6Z" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/>
+                </svg>
+            `,
+
+            folder: `
+                <svg ${common}>
+                    <path d="M2.2 4.5a1 1 0 0 1 1-1h3.1l1.3 1.4h5.2a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1V4.5Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
                 </svg>
             `,
         };
@@ -4290,6 +4310,18 @@
 
                                         <button
                                             type="button"
+                                            class="edit-icon pin-icon-btn ${account.pinned ? "is-pinned" : ""}"
+                                            data-action="toggle-pin"
+                                            data-email="${escapeHtml(account.email)}"
+                                            title="${escapeHtml(account.pinned ? "Unpin account" : "Pin favorite account")}"
+                                            aria-label="${escapeHtml(account.pinned ? "Unpin account" : "Pin favorite account")}"
+                                            ${isBusy() ? "disabled" : ""}
+                                        >
+                                            ${icon("pin")}
+                                        </button>
+
+                                        <button
+                                            type="button"
                                             class="edit-icon"
                                             data-action="edit-label"
                                             data-scope="saved"
@@ -5075,7 +5107,7 @@
                 const usage = isActive ? (state.usage || snapshots[norm]) : snapshots[norm];
 
                 const displayName = account.displayName || account.label || account.email;
-                const localLabel = account.label || (isActive ? t("currentAccountLabel") : "");
+                const localLabel = account.label || "";
 
                 let fiveHourPct = null;
                 let fiveHourReset = "";
@@ -5226,7 +5258,9 @@
                                     <strong>${typeof fiveHourPct === "number" ? `${fiveHourPct}%` : "-"}</strong>
                                 </div>
                                 <div class="matrix-quota-track">
-                                    <div class="matrix-quota-fill ${toneClass(fiveHourPct)}" style="width: ${typeof fiveHourPct === "number" ? fiveHourPct : 0}%;"></div>
+                                    <svg class="lp-bar-svg" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
+                                        <rect class="lp-bar-rect ${toneClass(fiveHourPct)}" x="0" y="0" width="${typeof fiveHourPct === "number" ? fiveHourPct : 0}" height="4" />
+                                    </svg>
                                 </div>
                                 ${fiveHourReset ? `<span class="matrix-reset-sub" title="${escapeHtml(fiveHourReset)}">${escapeHtml(fiveHourReset)}</span>` : ""}
                             </div>
@@ -5237,7 +5271,9 @@
                                     <strong>${typeof weeklyPct === "number" ? `${weeklyPct}%` : "-"}</strong>
                                 </div>
                                 <div class="matrix-quota-track">
-                                    <div class="matrix-quota-fill ${toneClass(weeklyPct)}" style="width: ${typeof weeklyPct === "number" ? weeklyPct : 0}%;"></div>
+                                    <svg class="lp-bar-svg" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
+                                        <rect class="lp-bar-rect ${toneClass(weeklyPct)}" x="0" y="0" width="${typeof weeklyPct === "number" ? weeklyPct : 0}" height="4" />
+                                    </svg>
                                 </div>
                                 ${weeklyReset ? `<span class="matrix-reset-sub" title="${escapeHtml(weeklyReset)}">${escapeHtml(weeklyReset)}</span>` : ""}
                             </div>
@@ -5674,6 +5710,47 @@
                                     t("autoRoundRobin"),
                                     draft.autoRoundRobin === true,
                                     t("autoRoundRobinHint")
+                                )
+                            }
+
+                            <label class="field">
+                                <span>Auto-Switch Trigger Bucket</span>
+                                <select data-setting="autoSwitchTriggerBucket">
+                                    <option value="any" ${(!draft.autoSwitchTriggerBucket || draft.autoSwitchTriggerBucket === "any") ? "selected" : ""}>Any primary quota</option>
+                                    <option value="gemini-5h" ${draft.autoSwitchTriggerBucket === "gemini-5h" ? "selected" : ""}>Gemini 5-hour only</option>
+                                    <option value="gemini-weekly" ${draft.autoSwitchTriggerBucket === "gemini-weekly" ? "selected" : ""}>Gemini Weekly only</option>
+                                    <option value="claude-gpt" ${draft.autoSwitchTriggerBucket === "claude-gpt" ? "selected" : ""}>Claude + GPT only</option>
+                                </select>
+                            </label>
+
+                            <label class="field">
+                                <span>Auto-Switch Threshold</span>
+                                <select data-setting="autoSwitchThresholdPercent">
+                                    <option value="0" ${(!draft.autoSwitchThresholdPercent || draft.autoSwitchThresholdPercent === 0) ? "selected" : ""}>0% (Exhausted only)</option>
+                                    <option value="5" ${draft.autoSwitchThresholdPercent === 5 ? "selected" : ""}>5% remaining</option>
+                                    <option value="10" ${draft.autoSwitchThresholdPercent === 10 ? "selected" : ""}>10% remaining</option>
+                                    <option value="15" ${draft.autoSwitchThresholdPercent === 15 ? "selected" : ""}>15% remaining</option>
+                                    <option value="20" ${draft.autoSwitchThresholdPercent === 20 ? "selected" : ""}>20% remaining</option>
+                                </select>
+                            </label>
+
+                            <label class="field">
+                                <span>Group Rotation Priority</span>
+                                <input
+                                    type="text"
+                                    class="settings-text-input"
+                                    data-setting="autoSwitchGroupPriority"
+                                    value="${escapeHtml(draft.autoSwitchGroupPriority || "")}"
+                                    placeholder="e.g. Work, Personal"
+                                />
+                            </label>
+
+                            ${
+                                renderCheckbox(
+                                    "allowDirectGoogleOAuth",
+                                    "Allow Direct Google OAuth (Advanced)",
+                                    draft.allowDirectGoogleOAuth === true,
+                                    "Opt-in: enables third-party OAuth sign-in in Add Account. Disabled by default in favor of ToS-safe Local-First capture."
                                 )
                             }
                         </div>
@@ -6135,6 +6212,8 @@
             `;
         }
 
+        const allowDirectOAuth = state.preferences?.allowDirectGoogleOAuth === true;
+
         return `
             <div
                 class="dialog-backdrop"
@@ -6152,16 +6231,16 @@
                             class="switch-symbol"
                             aria-hidden="true"
                         >
-                            ${icon("plus")}
+                            ${icon("key")}
                         </div>
 
                         <div>
                             <h2 id="add-account-dialog-title">
-                                Add Antigravity Google Account
+                                Add Account (Local-First)
                             </h2>
 
-                            <div class="confirm-account-name">
-                                ${currentEmail ? `Active: ${escapeHtml(currentEmail)}` : "Google OAuth Sign-In"}
+                            <div class="confirm-account-name" style="color: var(--ag-success, #4ec9b0);">
+                                ToS-Safe Local Session Capture
                             </div>
                         </div>
                     </header>
@@ -6170,7 +6249,7 @@
                         id="add-account-dialog-description"
                         class="confirm-description"
                     >
-                        A browser window will open to sign in with Google. You can select any Google account to add to Saved Accounts.
+                        Sign in using the official Google Antigravity IDE or extension first, then click <strong>Capture Active Session</strong> below to register and vault the account locally without third-party OAuth.${currentEmail ? `<br><br>Currently active: <strong>${escapeHtml(currentEmail)}</strong>` : ""}
                     </p>
 
                     <footer class="confirm-dialog-actions">
@@ -6182,12 +6261,26 @@
                             ${escapeHtml(t("cancel"))}
                         </button>
 
+                        ${
+                            allowDirectOAuth
+                                ? `
+                                    <button
+                                        type="button"
+                                        class="btn"
+                                        data-action="next-add-account-tos"
+                                    >
+                                        Direct OAuth
+                                    </button>
+                                `
+                                : ""
+                        }
+
                         <button
                             type="button"
                             class="btn primary-btn"
-                            data-action="next-add-account-tos"
+                            data-action="capture-local-session"
                         >
-                            Sign In with Google
+                            Capture Active Session
                         </button>
                     </footer>
                 </section>
@@ -6251,7 +6344,7 @@
                             class="btn destructive"
                             data-action="confirm-signout"
                         >
-                            ${escapeHtml(t("signOut"))}
+                            ${escapeHtml(t("signout"))}
                         </button>
                     </footer>
                 </section>
@@ -6461,15 +6554,534 @@
             </div>
         `;
     }
+    function renderLinearTopBar() {
+        const checking = Boolean(state.loading);
+        const runtime = state.runtime || {};
+        const extensionHealthy = Boolean(runtime.extension?.installed);
+        const processHealthy = Boolean(runtime.process);
+        const hubHealthy = Boolean(runtime.health?.reachable);
+        const allHealthy = extensionHealthy && processHealthy && hubHealthy;
+        const conn = state.connectionState || (checking ? "connecting" : (allHealthy ? "connected" : "offline"));
+
+        let summaryKind = "healthy";
+        let summaryText = t("ready");
+        if (conn === "connecting" || checking) {
+            summaryKind = "connecting";
+            summaryText = t("connecting");
+        } else if (conn === "not_installed") {
+            summaryKind = "warning";
+            summaryText = t("antigravityNotInstalled");
+        } else if (conn === "offline") {
+            summaryKind = "warning";
+            summaryText = t("antigravityOffline");
+        } else if (conn !== "disconnected" && conn !== "connected" && !allHealthy) {
+            summaryKind = "warning";
+            summaryText = t("disconnected");
+        }
+
+        const totalAccounts = (state.accounts || []).length;
+        const tab = ui.activeTab || "overview";
+
+        return `
+            <div class="lp-topbar">
+                <button
+                    type="button"
+                    class="lp-status-btn ${escapeHtml(summaryKind)}"
+                    data-action="open-runtime-modal"
+                    title="${escapeHtml(t("antigravityStatus"))} · ${escapeHtml(summaryText)}"
+                >
+                    <span class="lp-status-dot"></span>
+                    <span class="lp-status-name">Antigravity</span>
+                    <span class="lp-status-sep">·</span>
+                    <span class="lp-status-val">${escapeHtml(summaryText)}</span>
+                </button>
+                <div class="lp-topbar-actions">
+                    <button
+                        type="button"
+                        class="lp-ghost-btn"
+                        data-action="add"
+                        ${isBusy() ? "disabled" : ""}
+                        title="${escapeHtml(t("addAccount"))}"
+                    >
+                        ${icon("plus", "lp-btn-icon")}
+                        <span>Add</span>
+                    </button>
+                </div>
+            </div>
+
+            <nav class="lp-tabs" role="tablist" aria-label="Dashboard sections">
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected="${tab === "overview" ? "true" : "false"}"
+                    class="lp-tab ${tab === "overview" ? "active" : ""}"
+                    data-action="set-tab"
+                    data-tab="overview"
+                >
+                    Overview
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected="${tab === "accounts" ? "true" : "false"}"
+                    class="lp-tab ${tab === "accounts" ? "active" : ""}"
+                    data-action="set-tab"
+                    data-tab="accounts"
+                >
+                    Accounts${totalAccounts > 0 ? ` (${totalAccounts})` : ""}
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected="${tab === "matrix" ? "true" : "false"}"
+                    class="lp-tab ${tab === "matrix" ? "active" : ""}"
+                    data-action="set-tab"
+                    data-tab="matrix"
+                >
+                    Matrix
+                </button>
+            </nav>
+        `;
+    }
+
+    function renderLinearProgressRow(label, bucket) {
+        if (!bucket) {
+            return "";
+        }
+        const eff = getEffectiveRemainingFraction(bucket);
+        const pct = typeof eff === "number" ? Math.max(0, Math.min(100, eff * 100)) : null;
+        const pctDisplay = formatPercent(eff);
+        const tone = pct === null ? "tone-empty" : pct <= 15 ? "tone-critical" : pct <= 35 ? "tone-warn" : "tone-healthy";
+        const resetText = formatResetTime(bucket.resetTime);
+        const burnRate = bucket.bucketId ? state.burnRates?.[bucket.bucketId] : undefined;
+
+        return `
+            <div class="lp-meter-row">
+                <div class="lp-meter-top">
+                    <span class="lp-meter-label">
+                        ${escapeHtml(label)}${resetText ? ` <span class="lp-meter-reset" data-reset-at="${escapeHtml(bucket.resetTime || "")}" data-reset-prefix="· ">· ${escapeHtml(resetText)}</span>` : ""}
+                    </span>
+                    <span
+                        class="lp-meter-pct ${tone}"
+                        ${bucket.resetTime ? `data-reset-time="${escapeHtml(bucket.resetTime)}"` : ""}
+                        ${typeof bucket.remainingFraction === "number" ? `data-initial-percent="${escapeHtml(pctDisplay)}"` : ""}
+                    >
+                        ${escapeHtml(pctDisplay)}
+                    </span>
+                </div>
+                <div class="lp-bar-track">
+                    <svg class="lp-bar-svg" viewBox="0 0 100 5" preserveAspectRatio="none" aria-hidden="true">
+                        <rect class="lp-bar-rect ${tone}" x="0" y="0" width="${pct !== null ? pct.toFixed(1) : 0}" height="5" />
+                    </svg>
+                </div>
+                ${burnRate?.label ? `<div class="lp-burn-rate">${escapeHtml(burnRate.label)}</div>` : ""}
+            </div>
+        `;
+    }
+
+    function renderLinearFamilyBlock(title, group, models, familyKey) {
+        if (!group) {
+            return "";
+        }
+        const weekly = snapshotBucket(group, "weekly");
+        const fiveHour = snapshotBucket(group, "5h");
+        const extraBuckets = (Array.isArray(group.buckets) ? group.buckets : []).filter(b => {
+            if (!b || b.disabled) return false;
+            const w = String(b.window || "").toLowerCase();
+            return w !== "weekly" && w !== "5h";
+        });
+        const isExpanded = Boolean(ui.expandedFamilies?.[familyKey]);
+        const hasModels = Array.isArray(models) && models.length > 0;
+
+        const extraHtml = extraBuckets.map(b => {
+            const rawWin = String(b.window || "").toLowerCase();
+            const isImageGen = rawWin === "image-generator" || String(b.bucketId || "").toLowerCase().includes("image-generator");
+            const resetText = formatResetTime(b.resetTime);
+            if (isImageGen) {
+                return `
+                    <div class="lp-inline-stat">
+                        <span class="lp-meter-label">${escapeHtml(b.displayName || "Image Generator")}</span>
+                        ${
+                            resetText
+                                ? `<span class="lp-inline-val tone-warn" data-reset-at="${escapeHtml(b.resetTime || "")}" data-reset-prefix="" data-reset-done-text="Available">${escapeHtml(resetText)}</span>`
+                                : `<span class="lp-inline-val is-available">Available</span>`
+                        }
+                    </div>
+                `;
+            }
+            return renderLinearProgressRow(b.displayName || rawWin || "Limit", b);
+        }).join("");
+
+        const drawerHtml = (hasModels && isExpanded)
+            ? `
+                <div class="lp-model-drawer">
+                    ${models.map(m => {
+                        const eff = getEffectiveRemainingFraction(m);
+                        const pctNum = typeof eff === "number" ? Math.round(eff * 100) : null;
+                        const tone = pctNum === null ? "tone-empty" : pctNum <= 15 ? "tone-critical" : pctNum <= 35 ? "tone-warn" : "tone-healthy";
+                        return `
+                            <div class="lp-model-line">
+                                <span class="lp-model-line-name" title="${escapeHtml(m.label)}">${escapeHtml(m.label)}</span>
+                                <span class="lp-model-line-pct ${tone}">${escapeHtml(formatPercent(eff))}</span>
+                            </div>
+                        `;
+                    }).join("")}
+                </div>
+            `
+            : "";
+
+        return `
+            <div class="lp-family-block">
+                <div class="lp-family-head">
+                    <span class="lp-family-title">${escapeHtml(title)}</span>
+                    ${
+                        hasModels
+                            ? `
+                                <button
+                                    type="button"
+                                    class="lp-models-toggle ${isExpanded ? "open" : ""}"
+                                    data-action="toggle-family-models"
+                                    data-family="${escapeHtml(familyKey)}"
+                                >
+                                    <span>${models.length} models</span>
+                                    ${icon(isExpanded ? "chevronDown" : "chevronRight", "lp-chev-icon")}
+                                </button>
+                            `
+                            : ""
+                    }
+                </div>
+                <div class="lp-family-meters">
+                    ${renderLinearProgressRow(t("weeklyShort") || "Weekly", weekly)}
+                    ${renderLinearProgressRow(t("fiveHourShort") || "5h", fiveHour)}
+                    ${extraHtml}
+                </div>
+                ${drawerHtml}
+            </div>
+        `;
+    }
+
+    function renderLinearOverview() {
+        const checking = Boolean(state.loading);
+        if (!state.current) {
+            return `
+                <div class="lp-section lp-empty-state">
+                    <div class="lp-empty-title">${escapeHtml(checking ? t("checking") : t("noAccountConnected"))}</div>
+                    <p class="lp-empty-desc">${escapeHtml(checking ? "Reading Antigravity session..." : t("signInHint"))}</p>
+                    <div class="lp-empty-actions">
+                        <button type="button" class="btn secondary-btn compact" data-action="refresh" ${isBusy() ? "disabled" : ""}>
+                            ${icon("refresh")}
+                            <span>${escapeHtml(t("refresh"))}</span>
+                        </button>
+                        <button type="button" class="btn primary-btn compact" data-action="add" ${isBusy() ? "disabled" : ""}>
+                            ${icon("plus")}
+                            <span>${escapeHtml(t("signInGoogle"))}</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        const managed = currentManagedAccount();
+        const displayName = state.current.displayName || managed?.displayName || state.current.email;
+        const editing =
+            managed &&
+            ui.editingScope === "current" &&
+            normalizeEmail(ui.editingEmail) === normalizeEmail(managed.email);
+
+        const usage = state.usage;
+        const updated = usage?.fetchedAt ? formatRelativeTime(usage.fetchedAt) : "";
+        const allGroups = Array.isArray(usage?.groups) ? usage.groups : [];
+        const gemini =
+            snapshotGroup(usage, name => name.includes("gemini") && name.includes("model")) ||
+            snapshotGroup(usage, name => name.includes("gemini"));
+        const claudeGpt =
+            snapshotGroup(usage, name => name.includes("claude") || name.includes("gpt"));
+        const extraGroups = allGroups.filter(
+            g => g && g !== gemini && g !== claudeGpt && Array.isArray(g.buckets) && g.buckets.some(b => b && !b.disabled)
+        );
+
+        const allModels = Array.isArray(usage?.models) ? usage.models : [];
+        const isClaudeOrGptModel = m => /claude|gpt|\bo[134]\b|anthropic|openai/i.test(`${m?.label || ""} ${m?.modelId || ""}`);
+        const claudeGptModels = allModels.filter(isClaudeOrGptModel);
+        const geminiModels = allModels.filter(m => !isClaudeOrGptModel(m));
+
+        const usageUnavailable = allGroups.length === 0;
+        const totalAccounts = (state.accounts || []).length;
+        const wsBinding = state.workspaceBinding;
+        const currentNorm = normalizeEmail(state.current.email);
+        const isCurrentBound = Boolean(wsBinding?.boundEmail && wsBinding.boundEmail === currentNorm);
+        const boundAccount = wsBinding?.boundEmail ? findAccount(wsBinding.boundEmail) : null;
+        const wsMismatch = Boolean(wsBinding?.boundEmail && wsBinding.boundEmail !== currentNorm);
+
+        return `
+            <div class="lp-overview">
+                ${
+                    wsMismatch
+                        ? `
+                            <div class="lp-ws-banner">
+                                <div class="lp-ws-banner-text">
+                                    ${icon("folder", "pill-icon")}
+                                    <span>Workspace <strong>${escapeHtml(wsBinding.workspaceName)}</strong> bound to <strong>${escapeHtml(boundAccount?.label || wsBinding.boundEmail)}</strong></span>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="lp-switch-chip"
+                                    data-action="switch"
+                                    data-email="${escapeHtml(wsBinding.boundEmail)}"
+                                >
+                                    Switch
+                                </button>
+                            </div>
+                        `
+                        : ""
+                }
+
+                <!-- Identity Block -->
+                <div class="lp-section lp-identity-section">
+                    <div class="lp-identity-top ${managed && editing ? "is-editing" : ""}">
+                        ${renderAvatar(
+                            displayName,
+                            state.current.email,
+                            state.current.profilePictureUrl || managed?.profilePictureUrl,
+                            managed?.colorTag ? `lp-avatar tag-${escapeHtml(managed.colorTag)}` : "lp-avatar"
+                        )}
+                        <div class="lp-identity-meta">
+                            ${
+                                managed && editing
+                                    ? `<div class="current-label-editor">${renderLabelEditor(managed)}</div>`
+                                    : `
+                                        <div class="lp-name-row">
+                                            <span class="lp-name" title="${escapeHtml(displayName)}">
+                                                ${managed?.colorTag ? `<span class="color-tag-dot tag-${escapeHtml(managed.colorTag)}"></span>` : ""}${escapeHtml((managed?.label && managed.label.trim()) ? managed.label.trim() : displayName)}
+                                            </span>
+                                            ${
+                                                managed
+                                                    ? `
+                                                        <button
+                                                            type="button"
+                                                            class="edit-icon"
+                                                            data-action="edit-label"
+                                                            data-scope="current"
+                                                            data-email="${escapeHtml(managed.email)}"
+                                                            title="${escapeHtml(t("editLabel"))}"
+                                                            ${isBusy() ? "disabled" : ""}
+                                                        >
+                                                            ${icon("edit")}
+                                                        </button>
+                                                    `
+                                                    : ""
+                                            }
+                                        </div>
+                                        <div class="lp-email" title="${escapeHtml(state.current.email)}">${escapeHtml(state.current.email)}</div>
+                                    `
+                            }
+                        </div>
+                        ${
+                            totalAccounts > 1 && !(managed && editing)
+                                ? `
+                                    <button
+                                        type="button"
+                                        class="lp-switch-chip"
+                                        data-action="set-tab"
+                                        data-tab="accounts"
+                                    >
+                                        Switch
+                                    </button>
+                                `
+                                : ""
+                        }
+                    </div>
+
+                    ${
+                        !(managed && editing)
+                            ? `
+                                <div class="lp-badges-strip">
+                                    ${renderPlanBadge(managed?.plan ? managed : state.current)}
+                                    ${
+                                        state.isVaultSupported !== false &&
+                                        state.vaultedEmails?.includes(normalizeEmail(state.current.email))
+                                            ? `
+                                                <span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">
+                                                    ${icon("key", "pill-icon")}
+                                                    <span>${escapeHtml(t("instantBadge"))}</span>
+                                                </span>
+                                            `
+                                            : ""
+                                    }
+                                    ${
+                                        managed?.group
+                                            ? `
+                                                <span class="group-pill" title="Group: ${escapeHtml(managed.group)}">
+                                                    ${icon("tag", "pill-icon")}
+                                                    <span>${escapeHtml(managed.group)}</span>
+                                                </span>
+                                            `
+                                            : ""
+                                    }
+                                    ${
+                                        isCurrentBound
+                                            ? `
+                                                <span class="group-pill lp-ws-pill" title="${escapeHtml(`Bound to workspace: ${wsBinding.workspaceName}`)}">
+                                                    ${icon("folder", "pill-icon")}
+                                                    <span>${escapeHtml(wsBinding.workspaceName)}</span>
+                                                </span>
+                                            `
+                                            : ""
+                                    }
+                                    ${
+                                        updated
+                                            ? `<span class="lp-updated" data-usage-fetched-at="${escapeHtml(usage.fetchedAt)}" title="${escapeHtml(`${t("updated")} ${updated}`)}">${escapeHtml(updated)}</span>`
+                                            : ""
+                                    }
+                                </div>
+                            `
+                            : ""
+                    }
+                </div>
+
+                <!-- Quota Telemetry Section -->
+                <div class="lp-section lp-quota-section">
+                    ${
+                        usageUnavailable
+                            ? `
+                                <div class="usage-empty secondary-text">
+                                    ${escapeHtml(state.usageError || t("quotaUnavailable"))}
+                                </div>
+                                <button
+                                    type="button"
+                                    class="btn secondary-btn compact usage-retry-btn"
+                                    data-action="refresh"
+                                    ${isBusy() ? "disabled" : ""}
+                                >
+                                    ${icon("refresh")}
+                                    <span>${escapeHtml(t("refresh"))}</span>
+                                </button>
+                            `
+                            : `
+                                ${renderLinearFamilyBlock("Gemini", gemini, geminiModels, "gemini")}
+                                ${renderLinearFamilyBlock("Claude + GPT", claudeGpt, claudeGptModels, "claudeGpt")}
+                                ${extraGroups.map((g, idx) => renderLinearFamilyBlock(g.displayName || "Other", g, [], `extra-${idx}`)).join("")}
+                            `
+                    }
+                </div>
+
+                <!-- Hairline Action Strip -->
+                <div class="lp-section lp-action-strip">
+                    <div class="lp-action-links">
+                        <button type="button" class="lp-text-btn" data-action="reauth" ${checking || isBusy() ? "disabled" : ""}>
+                            ${escapeHtml(t("reauth"))}
+                        </button>
+                        <span class="lp-dot-sep">·</span>
+                        <button type="button" class="lp-text-btn danger" data-action="signout" ${checking || isBusy() ? "disabled" : ""}>
+                            ${escapeHtml(t("signout"))}
+                        </button>
+                        ${
+                            wsBinding
+                                ? `
+                                    <span class="lp-dot-sep">·</span>
+                                    <button
+                                        type="button"
+                                        class="lp-text-btn"
+                                        data-action="toggle-workspace-bind"
+                                        data-email="${escapeHtml(isCurrentBound ? "" : state.current.email)}"
+                                        title="${escapeHtml(isCurrentBound ? `Unbind from ${wsBinding.workspaceName}` : `Bind to workspace ${wsBinding.workspaceName}`)}"
+                                    >
+                                        ${isCurrentBound ? "Unbind" : "Bind workspace"}
+                                    </button>
+                                `
+                                : ""
+                        }
+                    </div>
+                    <button type="button" class="lp-text-btn accent" data-action="refresh" ${isBusy() ? "disabled" : ""}>
+                        ${escapeHtml(t("refresh"))}
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderLinearMatrixTab() {
+        const accounts = state.accounts || [];
+        const cardsHtml = renderMatrixCardsHtml();
+
+        return `
+            <div class="lp-matrix-tab">
+                ${accounts.length > 1 ? `
+                    <div class="matrix-filter-row lp-matrix-filters">
+                        <div class="search-input-wrapper">
+                            <span class="search-input-icon">${icon("search")}</span>
+                            <input
+                                id="matrix-search"
+                                class="accounts-search-input"
+                                type="search"
+                                value="${escapeHtml(ui.matrixSearch || "")}"
+                                placeholder="${escapeHtml(t("searchAccountsPlaceholder"))}"
+                                autocomplete="off"
+                                spellcheck="false"
+                            >
+                            ${ui.matrixSearch ? `
+                                <button
+                                    type="button"
+                                    class="search-clear-btn"
+                                    data-action="clear-matrix-search"
+                                    title="${escapeHtml(t("clearSearch") || "Clear search")}"
+                                >✕</button>
+                            ` : ""}
+                        </div>
+
+                        <div class="matrix-sort-chips">
+                            <button
+                                type="button"
+                                class="matrix-sort-chip ${(!ui.matrixSort || ui.matrixSort === "quota") ? "active" : ""}"
+                                data-action="set-matrix-sort"
+                                data-sort="quota"
+                            >
+                                ${escapeHtml(t("highestQuota"))}
+                            </button>
+                            <button
+                                type="button"
+                                class="matrix-sort-chip ${ui.matrixSort === "reset" ? "active" : ""}"
+                                data-action="set-matrix-sort"
+                                data-sort="reset"
+                            >
+                                ${escapeHtml(t("earliestReset"))}
+                            </button>
+                            <button
+                                type="button"
+                                class="matrix-sort-chip ${ui.matrixSort === "name" ? "active" : ""}"
+                                data-action="set-matrix-sort"
+                                data-sort="name"
+                            >
+                                Name
+                            </button>
+                        </div>
+                    </div>
+                ` : ""}
+
+                <div class="matrix-list lp-matrix-list" id="matrix-account-list">
+                    ${cardsHtml}
+                </div>
+            </div>
+        `;
+    }
+
     function render() {
         applyTheme();
 
         document.documentElement.lang =
             language();
 
+        const tab = ui.activeTab || "overview";
+        const tabContent =
+            tab === "accounts"
+                ? renderSaved()
+                : tab === "matrix"
+                    ? renderLinearMatrixTab()
+                    : renderLinearOverview();
+
         app.innerHTML = `
             <div
-                class="app"
+                class="app lp-app"
                 aria-busy="${
                     state.loading ||
                     isBusy()
@@ -6477,11 +7089,10 @@
                         : "false"
                 }"
             >
-                <div class="content-shell">
+                <div class="content-shell lp-shell">
                     ${renderFeedback()}
-                    ${renderRuntimeTrigger()}
-                    ${renderCurrent()}
-                    ${renderSaved()}
+                    ${renderLinearTopBar()}
+                    ${tabContent}
                 </div>
 
                 ${renderFooter()}
@@ -6707,6 +7318,20 @@
 
             proxyStrictSSL:
                 preferences.proxyStrictSSL !== false,
+
+            allowDirectGoogleOAuth:
+                preferences.allowDirectGoogleOAuth === true,
+
+            autoSwitchTriggerBucket:
+                preferences.autoSwitchTriggerBucket || "any",
+
+            autoSwitchThresholdPercent:
+                typeof preferences.autoSwitchThresholdPercent === "number"
+                    ? preferences.autoSwitchThresholdPercent
+                    : 0,
+
+            autoSwitchGroupPriority:
+                preferences.autoSwitchGroupPriority || "",
         };
 
         ui.settingsOpen =
@@ -6733,6 +7358,10 @@
             proxyMode: "system",
             proxyUrl: "",
             proxyStrictSSL: true,
+            allowDirectGoogleOAuth: false,
+            autoSwitchTriggerBucket: "any",
+            autoSwitchThresholdPercent: 0,
+            autoSwitchGroupPriority: "",
         };
 
         showFeedback(t("resetSettingsNotice"), "info");
@@ -6832,10 +7461,11 @@
 
             if (
                 target instanceof HTMLInputElement &&
-                target.dataset.setting === "proxyUrl"
+                (target.dataset.setting === "proxyUrl" ||
+                    target.dataset.setting === "autoSwitchGroupPriority")
             ) {
                 if (ui.settingsDraft) {
-                    ui.settingsDraft.proxyUrl = target.value;
+                    ui.settingsDraft[target.dataset.setting] = target.value;
                 }
                 return;
             }
@@ -6924,7 +7554,8 @@
 
             if (
                 key === "autoRefreshIntervalMinutes" ||
-                key === "lowQuotaThresholdPercent"
+                key === "lowQuotaThresholdPercent" ||
+                key === "autoSwitchThresholdPercent"
             ) {
                 ui.settingsDraft[key] = Number.parseInt(target.value, 10);
                 return;
@@ -7452,6 +8083,28 @@
                 return;
             }
 
+            if (action === "set-tab") {
+                const nextTab = target.getAttribute("data-tab");
+                if (nextTab === "overview" || nextTab === "accounts" || nextTab === "matrix") {
+                    ui.activeTab = nextTab;
+                    ui.quotaMatrixOpen = false;
+                    render();
+                }
+                return;
+            }
+
+            if (action === "toggle-family-models") {
+                const fam = target.getAttribute("data-family");
+                if (fam) {
+                    ui.expandedFamilies = {
+                        ...(ui.expandedFamilies || {}),
+                        [fam]: !ui.expandedFamilies?.[fam],
+                    };
+                    render();
+                }
+                return;
+            }
+
             if (action === "open-model-info") {
                 const raw = target.getAttribute("data-models");
                 if (raw) {
@@ -7486,6 +8139,33 @@
             if (action === "next-add-account-tos") {
                 ui.addAccountStep = "tos";
                 render();
+                return;
+            }
+
+            if (action === "capture-local-session") {
+                ui.addAccountStep = null;
+                if (!isBusy()) {
+                    setOperation({ type: "save" });
+                    vscode.postMessage({ type: "saveCurrent" });
+                }
+                render();
+                return;
+            }
+
+            if (action === "toggle-pin") {
+                if (email && !isBusy()) {
+                    vscode.postMessage({ type: "togglePin", email });
+                }
+                return;
+            }
+
+            if (action === "toggle-workspace-bind") {
+                if (!isBusy()) {
+                    vscode.postMessage({
+                        type: "setWorkspaceBinding",
+                        email: email || undefined,
+                    });
+                }
                 return;
             }
 

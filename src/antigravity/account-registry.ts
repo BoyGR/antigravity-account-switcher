@@ -21,6 +21,7 @@ export interface ManagedAntigravityAccount {
     g1Tier?: string;
     isPro?: boolean;
     profilePictureUrl?: string;
+    pinned?: boolean;
     firstSeenAt: string;
     lastSeenAt: string;
 }
@@ -55,9 +56,12 @@ export function getManagedAccounts(
 
     return Object.values(state.accounts)
         .slice()
-        .sort((left, right) =>
-            left.email.localeCompare(right.email),
-        );
+        .sort((left, right) => {
+            if (Boolean(left.pinned) !== Boolean(right.pinned)) {
+                return left.pinned ? -1 : 1;
+            }
+            return left.email.localeCompare(right.email);
+        });
 }
 
 export function findManagedAccount(
@@ -288,6 +292,42 @@ export async function updateManagedAccountGroup(
     const updated: ManagedAntigravityAccount = {
         ...existing,
         group: group?.trim() || undefined,
+    };
+
+    await context.globalState.update(STORAGE_KEY, {
+        version: 1,
+        accounts: {
+            ...existingState.accounts,
+            [normalized]: updated,
+        },
+    } satisfies AccountRegistryState);
+
+    return updated;
+}
+
+export async function toggleManagedAccountPin(
+    context: vscode.ExtensionContext,
+    email: string,
+): Promise<ManagedAntigravityAccount> {
+    const normalized = normalizeEmail(email);
+
+    const existingState =
+        context.globalState.get<AccountRegistryState>(
+            STORAGE_KEY,
+        );
+
+    if (!existingState || existingState.version !== 1) {
+        throw new Error("Antigravity account registry is empty.");
+    }
+
+    const existing = existingState.accounts[normalized];
+    if (!existing) {
+        throw new Error(`Managed Antigravity account not found: ${normalized}`);
+    }
+
+    const updated: ManagedAntigravityAccount = {
+        ...existing,
+        pinned: !existing.pinned,
     };
 
     await context.globalState.update(STORAGE_KEY, {
