@@ -5,7 +5,7 @@ import {
     getAntigravityCurrentAccount,
     getAntigravityQuotaSummary,
 } from "./hub-auth-client";
-import { getManagedAccounts } from "./account-registry";
+import { getManagedAccounts, saveCurrentAccountMetadata } from "./account-registry";
 import {
     getAccountRemainingPercent,
     getManagedAccountUsageSnapshots,
@@ -120,6 +120,10 @@ export class QuotaMonitorService implements vscode.Disposable {
                     this.context,
                     current.email,
                     usage,
+                );
+                await saveCurrentAccountMetadata(
+                    this.context,
+                    current,
                 );
             }
             await recordUsageSnapshotIfAvailable(
@@ -526,7 +530,7 @@ export class QuotaMonitorService implements vscode.Disposable {
                 );
                 const candidateName = bestCandidate.label || bestCandidate.email;
                 void vscode.window.showInformationMessage(
-                    `Auto-Round-Robin: Rotated Antigravity account to ${candidateName} (${bestCandidate.percent}% available).`,
+                    `Antigravity Account Switcher (Auto-Round-Robin): Switched to ${candidateName} (${bestCandidate.percent}% available).`,
                 );
                 if (this.config.enableQuotaAudio !== false && this.onAudioChime) {
                     void this.onAudioChime("warning");
@@ -542,17 +546,17 @@ export class QuotaMonitorService implements vscode.Disposable {
             const cleanName = this.cleanBucketLabel(bucketIdentifier);
             if (bestCandidate) {
                 const candidateName = bestCandidate.label || bestCandidate.email;
-                alertMsg = `Antigravity Rate Limit: ${cleanName} (${windowLabel}) is exhausted (0%) for ${email}! Switch to ${candidateName} (${bestCandidate.percent}% available)?`;
+                alertMsg = `Antigravity Account Switcher · Rate Limit: ${cleanName} (${windowLabel}) is exhausted (0%) for ${email}! Switch to ${candidateName} (${bestCandidate.percent}% available)?`;
             } else {
-                alertMsg = `Antigravity Rate Limit: ${cleanName} (${windowLabel}) is exhausted (0% remaining).`;
+                alertMsg = `Antigravity Account Switcher · Rate Limit: ${cleanName} (${windowLabel}) is exhausted (0% remaining).`;
             }
         } else {
             const summary = this.formatExhaustedBucketsSummary(exhaustedBuckets);
             if (bestCandidate) {
                 const candidateName = bestCandidate.label || bestCandidate.email;
-                alertMsg = `Antigravity Rate Limit: ${summary} for ${email}! Switch to ${candidateName} (${bestCandidate.percent}% available)?`;
+                alertMsg = `Antigravity Account Switcher · Rate Limit: ${summary} for ${email}! Switch to ${candidateName} (${bestCandidate.percent}% available)?`;
             } else {
-                alertMsg = `Antigravity Rate Limit: ${summary} (0% remaining).`;
+                alertMsg = `Antigravity Account Switcher · Rate Limit: ${summary} (0% remaining).`;
             }
         }
 

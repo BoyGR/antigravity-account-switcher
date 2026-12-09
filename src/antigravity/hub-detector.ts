@@ -166,7 +166,7 @@ export async function detectRunningAgyHub(): Promise<
             '    Get-CimInstance Win32_Process |',
             "        Where-Object {",
             "            ($_.Name -ieq 'agy.exe' -and $_.CommandLine -match '(?i)--hub(?:\\s|$)') -or",
-            "            ($_.Name -match '(?i)^language_server(?:\\.exe|_|\\b)' -and $_.CommandLine -match '(?i)--csrf_token\\s+([a-f0-9\\-]+)')",
+            "            ($_.Name -match '(?i)^language_server(?:\\.exe|_|\\b)' -and $_.CommandLine -match '(?i)--csrf_token[\\s=]+(\\S+)')",
             "        } |",
             '        Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine',
             ')',
@@ -304,7 +304,7 @@ export async function detectRunningAgyHub(): Promise<
 
         let csrfToken: string | undefined;
         if (isLanguageServer && record.CommandLine) {
-            const csrfMatch = /--csrf_token\s+([a-f0-9\-]+)/i.exec(
+            const csrfMatch = /--csrf_token[\s=]+([^\s"']+)/i.exec(
                 record.CommandLine,
             );
             if (csrfMatch) {

@@ -517,9 +517,25 @@ export class AntigravityAccountWebviewProvider
                 },
             );
 
+        let lastWindowFocusRefreshAt = 0;
+        const windowStateSubscription =
+            vscode.window.onDidChangeWindowState(
+                (state) => {
+                    if (
+                        state.focused &&
+                        webviewView.visible &&
+                        Date.now() - lastWindowFocusRefreshAt > 20000
+                    ) {
+                        lastWindowFocusRefreshAt = Date.now();
+                        void this.refresh(true);
+                    }
+                },
+            );
+
         this.context.subscriptions.push(
             messageSubscription,
             visibilitySubscription,
+            windowStateSubscription,
             disposeSubscription,
         );
     }
@@ -581,7 +597,7 @@ export class AntigravityAccountWebviewProvider
     private async loadAndPostState(
         keepLoadingOnFailure = false,
     ): Promise<boolean> {
-        const accounts =
+        let accounts =
             getManagedAccounts(
                 this.context,
             );
@@ -678,6 +694,11 @@ export class AntigravityAccountWebviewProvider
                         this.context,
                         current,
                     );
+
+                    accounts =
+                        getManagedAccounts(
+                            this.context,
+                        );
 
                     usageSnapshots =
                         getManagedAccountUsageSnapshots(

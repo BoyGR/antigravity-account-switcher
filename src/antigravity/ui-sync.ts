@@ -6,16 +6,35 @@ export interface UiSyncResult {
     error?: string;
 }
 
+let inFlightSyncPromise: Promise<UiSyncResult> | undefined;
+let lastSyncCompletedAt = 0;
+let lastSyncResult: UiSyncResult | undefined;
+const SYNC_COALESCE_MS = 2500;
+
 /**
  * Synchronizes Antigravity's official UI and sidebar after authentication state changes
  * (account switch, re-auth, sign-in, sign-out).
  *
- * It uses Antigravity's built-in reconnection mechanisms without requiring a full window reload:
- * 1. 'antigravity.reconnect' (calls provider.refresh() inside the official extension)
- * 2. 'antigravity.triggerUpdate' (calls forceUpdate + provider.refresh())
- * 3. 'boygr.antigravityAccountSwitcher.refreshAccountsView' (refreshes our switcher dashboard)
+ * Coalesces rapid back-to-back calls within SYNC_COALESCE_MS so the official chat panel
+ * only refreshes once per switch/auth transition instead of flickering 2-3 times.
  */
 export async function syncAntigravityUi(options?: {
+    promptReloadOnFailure?: boolean;
+}): Promise<UiSyncResult> {
+    if (inFlightSyncPromise) {
+        return inFlightSyncPromise;
+    }
+    if (lastSyncResult && Date.now() - lastSyncCompletedAt < SYNC_COALESCE_MS) {
+        return lastSyncResult;
+    }
+
+    inFlightSyncPromise = performSyncAntigravityUi(options).finally(() => {
+        inFlightSyncPromise = undefined;
+    });
+    return inFlightSyncPromise;
+}
+
+async function performSyncAntigravityUi(options?: {
     promptReloadOnFailure?: boolean;
 }): Promise<UiSyncResult> {
     const result: UiSyncResult = {
@@ -73,6 +92,8 @@ export async function syncAntigravityUi(options?: {
         );
     }
 
+    lastSyncResult = result;
+    lastSyncCompletedAt = Date.now();
     return result;
 }
 

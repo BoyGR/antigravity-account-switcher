@@ -5442,8 +5442,8 @@ body {
  * Saved account rail width and badge alignment
  */
 .saved-account-rail {
-    width: 44px !important;
-    min-width: 44px !important;
+    width: 62px !important;
+    min-width: 62px !important;
     gap: 4px !important;
     align-items: center !important;
 }
@@ -7121,10 +7121,19 @@ body {
 .saved-account-rail .last-seen-pill {
     margin-top: 4px;
     justify-content: center;
-    font-size: 9px;
-    padding: 1px 5px;
+    font-size: 8.5px;
+    padding: 1px 4px;
     max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
     white-space: nowrap;
+}
+
+.saved-account-rail .last-seen-pill > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
 }
 
 @media (max-width: 270px) {

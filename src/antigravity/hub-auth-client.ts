@@ -663,7 +663,7 @@ $processes = @(
     Get-CimInstance Win32_Process |
         Where-Object {
             ($_.Name -ieq 'agy.exe' -and $_.CommandLine -match '--hub(?:\\s|$)' -and $_.CommandLine -match '--hub-port=(\\d+)') -or
-            ($_.Name -match '(?i)^language_server(?:\\.exe|_|\\b)' -and $_.CommandLine -match '(?i)--csrf_token\\s+([a-f0-9\\-]+)')
+            ($_.Name -match '(?i)^language_server(?:\\.exe|_|\\b)' -and $_.CommandLine -match '(?i)--csrf_token[\\s=]+(\\S+)')
         } |
         Select-Object ProcessId, Name, ExecutablePath, CommandLine
 )
@@ -686,7 +686,9 @@ if ($processes.Count -eq 0) {
                 if (match) {
                     const pid = parseInt(match[1], 10);
                     const cmd = match[2];
-                    if (cmd.includes('--hub') || cmd.includes('language_server')) {
+                    const isHub = cmd.includes('--hub') || cmd.includes('--hub-port');
+                    const isLsp = cmd.includes('language_server') && cmd.includes('--csrf_token');
+                    if (isHub || isLsp) {
                         const parsed = parsePosixCommandLine(cmd);
                         processes.push({
                             ProcessId: pid,
@@ -765,7 +767,7 @@ if ($processes.Count -eq 0) {
     );
 
     if (isLanguageServer) {
-        const csrfMatch = /--csrf_token\s+([a-f0-9\-]+)/i.exec(
+        const csrfMatch = /--csrf_token[\s=]+([^\s"']+)/i.exec(
             selected.CommandLine || ""
         );
         if (!csrfMatch) {

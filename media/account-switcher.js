@@ -5863,6 +5863,9 @@
                                     <option value="local" ${draft.addAccountMethod === "local" ? "selected" : ""}>Capture Active Session (Recommended · ToS-Safe)</option>
                                     <option value="oauth" ${draft.addAccountMethod === "oauth" ? "selected" : ""}>Direct Google Sign-In (OAuth · ToS Risk)</option>
                                 </select>
+                                <span class="field-hint secondary-text">
+                                    Capture Active Session requires the official Google Antigravity IDE or Antigravity extension installed on this machine.
+                                </span>
                             </label>
                         </div>
 
@@ -6391,7 +6394,7 @@
                                 <span class="add-method-badge recommended">Recommended</span>
                             </div>
                             <p class="add-method-desc">
-                                Sign in via the official Antigravity IDE or extension first, then capture &amp; vault the session locally (ToS-safe, no third-party OAuth).
+                                Requires the official <strong>Google Antigravity IDE</strong> or <strong>Antigravity extension</strong> to be installed and signed in on this device. Captures &amp; vaults your active session locally (ToS-safe, no third-party OAuth).
                             </p>
                         </button>
 

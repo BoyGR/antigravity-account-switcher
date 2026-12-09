@@ -2,6 +2,24 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
+## [2.1.1] - 2026-12-09
+
+### Fixed & Improved
+- **POSIX `language_server` & `--csrf_token` Detection (Issue #12)**:
+  - Filtered POSIX `language_server` processes to require `--csrf_token`, preventing unrelated language servers from being matched.
+  - Broadened `--csrf_token` parsing to support both `--csrf_token <token>` and `--csrf_token=<token>` formats.
+- **Smoother Account Switch UI Sync**:
+  - Coalesced rapid back-to-back `syncAntigravityUi()` calls within 2.5s so the official Antigravity Chat / Agent Panel refreshes once instead of 2–3 times on account switch.
+- **Live Plan & Focus Quota Refresh**:
+  - `QuotaMonitorService` now persists updated active account metadata (including plan upgrades/downgrades) on every background check, and the webview re-reads managed accounts immediately after saving metadata.
+  - Added a throttled window-focus refresh (`20s` cooldown) so quota updates appear faster after returning from chat or hitting a rate limit.
+- **UI/UX & Branding Polish**:
+  - Clarified in the **Add Account** modal and **Settings** that **Capture Active Session (Recommended)** requires the official Google Antigravity IDE or Antigravity extension to be installed and signed in.
+  - Fixed the `last used` pill inside `.saved-account-rail` so relative timestamps never overflow the pill border.
+  - Prefixed Quota Monitor notifications with `Antigravity Account Switcher`.
+
+---
+
 ## [2.1.0] - 2026-12-06
 
 ### Added & Improved
