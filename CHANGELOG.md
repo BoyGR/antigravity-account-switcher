@@ -2,6 +2,15 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
+## [2.1.2] - 2026-12-10
+
+### Fixed
+- **Clean Rebuild & Marketplace Sync for Windows PowerShell 5.1 (Issue #13)**:
+  - Republished a clean production build from `main` containing the `(\S+)` PowerShell process-discovery regex fix (eliminating the `ParserError` that appeared in the earlier `v2.1.1` Marketplace/Open VSX upload).
+  - Added `scripts/validate-bundle.js` (`npm test`) to verify `dist/extension.js` syntax and validate the Windows PowerShell 5.1 query with `System.Management.Automation.Language.Parser` before packaging.
+
+---
+
 ## [2.1.1] - 2026-12-09
 
 ### Fixed & Improved

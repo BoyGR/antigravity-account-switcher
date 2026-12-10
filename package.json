@@ -2,7 +2,7 @@
     "name": "antigravity-account-switcher",
     "displayName": "Antigravity Account Switcher",
     "description": "Manage and switch Google accounts used by Google Antigravity across Visual Studio Code, Google Antigravity IDE, Cursor, and other VS Code-compatible editors through Antigravity's existing authentication flow.",
-    "version": "2.1.1",
+    "version": "2.1.2",
     "publisher": "boygr",
     "author": {
         "name": "Boy Gilang Ramadhan",
@@ -431,6 +431,7 @@
     },
     "scripts": {
         "compile": "tsc -p ./ --noEmit && node esbuild.js --production",
+        "test": "node scripts/validate-bundle.js",
         "watch": "node esbuild.js --watch",
         "package": "vsce package",
         "vscode:prepublish": "npm run compile",
