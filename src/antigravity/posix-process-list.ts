@@ -12,9 +12,15 @@ export function getPosixProcessListArgs(
     }
 
     const uid = getEffectiveUid();
-    if (typeof uid !== 'number' || !Number.isInteger(uid) || uid < 0) {
+    if (
+        typeof uid !== 'number' ||
+        !Number.isInteger(uid) ||
+        uid < 0 ||
+        uid > 0xffffffff
+    ) {
         throw new Error('Unable to determine effective UID for Linux process discovery.');
     }
 
     return ['-u', String(uid), '-o', columns];
 }
+
