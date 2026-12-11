@@ -26,7 +26,16 @@ for (const columns of ["pid,command", "pid,ppid,command"]) {
     })), ["-eo", columns]);
 }
 
-for (const uid of [undefined, -1, 1.5, NaN]) {
+for (const uid of [
+    undefined,
+    null,
+    "1001",
+    -1,
+    1.5,
+    NaN,
+    Infinity,
+    Number.MAX_SAFE_INTEGER,
+]) {
     assert.throws(() => getPosixProcessListArgs("pid,command", "linux", () => uid),
         /Unable to determine effective UID/);
 }
@@ -46,3 +55,4 @@ if (process.platform === "linux") {
 }
 
 console.log("Process discovery UID validation passed.");
+
