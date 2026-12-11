@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as path from "node:path";
 import { isAntigravityIde, extractExecutablePath, parsePosixCommandLine } from "./hub-detector";
+import { getPosixProcessListArgs } from "./posix-process-list";
 
 const execFileAsync = promisify(execFile);
 
@@ -677,7 +678,7 @@ if ($processes.Count -eq 0) {
         output = await runPowerShell(script);
     } else {
         try {
-            const { stdout } = await execFileAsync('ps', ['-eo', 'pid,command'], { timeout: 5000, maxBuffer: 1024 * 1024 });
+            const { stdout } = await execFileAsync('ps', getPosixProcessListArgs('pid,command'), { timeout: 5000, maxBuffer: 1024 * 1024 });
             const lines = stdout.split('\n');
             const processes: AgyProcessInfo[] = [];
             for (let i = 1; i < lines.length; i++) {
