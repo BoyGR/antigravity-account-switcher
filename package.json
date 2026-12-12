@@ -431,7 +431,7 @@
     },
     "scripts": {
         "compile": "tsc -p ./ --noEmit && node esbuild.js --production",
-        "test": "node scripts/validate-bundle.js",
+        "test": "node scripts/validate-bundle.js && node scripts/validate-process-discovery.js",
         "watch": "node esbuild.js --watch",
         "package": "vsce package",
         "vscode:prepublish": "npm run compile",

@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { getPosixProcessListArgs } from './posix-process-list';
 
 const execFileAsync = promisify(execFile);
 
@@ -204,7 +205,7 @@ export async function detectRunningAgyHub(): Promise<
         try {
             const { stdout } = await execFileAsync(
                 'ps',
-                ['-eo', 'pid,ppid,command'],
+                getPosixProcessListArgs('pid,ppid,command'),
                 { timeout: 5000, maxBuffer: 1024 * 1024 }
             );
             
