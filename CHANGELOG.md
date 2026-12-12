@@ -2,6 +2,16 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
+## [2.1.3] - 2026-12-12
+
+### Fixed
+- **Shared Linux Remote SSH Hosts (Issue #14, PR #16)**:
+  - On Linux, AGY Hub and `language_server` discovery now only lists processes owned by the extension host's effective UID (`ps -u <uid>`), so another user's Hub on a shared server is no longer picked by mistake. macOS and Windows behavior is unchanged.
+  - Added `scripts/validate-process-discovery.js` (part of `npm test`) covering the UID scoping and invalid UID handling.
+  - Thanks to @Occeanx for the report and the original approach, and to @yashanshrastogi for the implementation and tests.
+
+---
+
 ## [2.1.2] - 2026-12-10
 
 ### Fixed
