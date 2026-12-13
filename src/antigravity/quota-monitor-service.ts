@@ -24,6 +24,7 @@ export interface QuotaMonitorConfig {
     autoRoundRobin?: boolean;
     enableQuotaAudio?: boolean;
     autoSwitchTriggerBucket?: "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt";
+    quotaAlertScope?: "all" | "gemini" | "claude-gpt";
     autoSwitchThresholdPercent?: number;
     autoSwitchGroupPriority?: string;
 }
@@ -205,6 +206,11 @@ export class QuotaMonitorService implements vscode.Disposable {
             const resetKey = bucket.resetTime || "ongoing";
             const dedupKey = `${email.toLowerCase()}:${bucketIdentifier}:${resetKey}`;
 
+            const matchesAlertScope = this.matchesAlertScope(bucket);
+            if (!matchesAlertScope) {
+                continue;
+            }
+
             const autoSwitchThreshold = Math.max(
                 0,
                 Math.min(30, this.config.autoSwitchThresholdPercent ?? 0),
@@ -244,13 +250,28 @@ export class QuotaMonitorService implements vscode.Disposable {
             }
         }
 
-        // Handle aggregated exhausted buckets as a single toast
+        // Handle aggregated exhausted buckets (plus any simultaneous low buckets) as a single notification
         if (newExhaustedBuckets.length > 0 && this.config.autoSwitchOnExhaustion !== false) {
-            await this.handleAggregatedExhaustion(email, newExhaustedBuckets.map(b => ({
-                bucketIdentifier: b.bucketIdentifier,
-                windowLabel: b.windowLabel,
-                bucket: b.bucket,
-            })));
+            for (const item of newLowBuckets) {
+                this.notifiedDeduplicationKeys.add(item.dedupKey);
+                if (item.bucket.resetTime) {
+                    this.scheduleResetAlarm(email, item.bucketIdentifier, item.bucket.resetTime);
+                }
+            }
+            await this.handleAggregatedExhaustion(
+                email,
+                newExhaustedBuckets.map(b => ({
+                    bucketIdentifier: b.bucketIdentifier,
+                    windowLabel: b.windowLabel,
+                    bucket: b.bucket,
+                })),
+                newLowBuckets.map(b => ({
+                    bucketIdentifier: b.bucketIdentifier,
+                    windowLabel: b.windowLabel,
+                    remainingPercent: b.remainingPercent,
+                })),
+            );
+            return;
         }
 
         if (newLowBuckets.length === 0) {
@@ -307,17 +328,17 @@ export class QuotaMonitorService implements vscode.Disposable {
             const cleanName = this.cleanBucketLabel(single.bucketIdentifier);
             if (bestCandidate) {
                 const candidateName = bestCandidate.label || bestCandidate.email;
-                alertMsg = `Antigravity Quota Low: ${cleanName} (${single.windowLabel}) is at ${single.remainingPercent}%. Switch to ${candidateName} (${bestCandidate.percent}% quota)?`;
+                alertMsg = `Antigravity Account Switcher · Quota Low: ${cleanName} (${single.windowLabel}) is at ${single.remainingPercent}%. Switch to ${candidateName} (${bestCandidate.percent}% quota)?`;
             } else {
-                alertMsg = `Antigravity Quota Alert: ${cleanName} (${single.windowLabel}) is low (${single.remainingPercent}% remaining).`;
+                alertMsg = `Antigravity Account Switcher · Quota Alert: ${cleanName} (${single.windowLabel}) is low (${single.remainingPercent}% remaining).`;
             }
         } else {
             const summary = this.formatLowBucketsSummary(newLowBuckets);
             if (bestCandidate) {
                 const candidateName = bestCandidate.label || bestCandidate.email;
-                alertMsg = `Antigravity Quota Low: ${summary}. Switch to ${candidateName} (${bestCandidate.percent}% quota)?`;
+                alertMsg = `Antigravity Account Switcher · Quota Low: ${summary}. Switch to ${candidateName} (${bestCandidate.percent}% quota)?`;
             } else {
-                alertMsg = `Antigravity Quota Alert: ${summary}.`;
+                alertMsg = `Antigravity Account Switcher · Quota Alert: ${summary}.`;
             }
         }
 
@@ -507,6 +528,11 @@ export class QuotaMonitorService implements vscode.Disposable {
             windowLabel: string;
             bucket: AntigravityQuotaSummaryBucket;
         }>,
+        lowBuckets: Array<{
+            bucketIdentifier: string;
+            windowLabel: string;
+            remainingPercent: number;
+        }> = [],
     ): Promise<void> {
         const savedAccounts = getManagedAccounts(this.context);
         const usageSnapshots = getManagedAccountUsageSnapshots(this.context);
@@ -539,25 +565,21 @@ export class QuotaMonitorService implements vscode.Disposable {
             }
         }
 
-        // Build a single concise aggregated alert message
+        // Build a single concise aggregated alert message (combining exhausted + any simultaneous low buckets)
+        const exhaustedParts = exhaustedBuckets.map(
+            b => `${this.cleanBucketLabel(b.bucketIdentifier)} (${b.windowLabel}): 0% exhausted`,
+        );
+        const lowParts = lowBuckets.map(
+            b => `${this.cleanBucketLabel(b.bucketIdentifier)} (${b.windowLabel}): ${b.remainingPercent}% low`,
+        );
+        const combinedSummary = [...exhaustedParts, ...lowParts].join(" · ");
+
         let alertMsg: string;
-        if (exhaustedBuckets.length === 1) {
-            const { bucketIdentifier, windowLabel } = exhaustedBuckets[0];
-            const cleanName = this.cleanBucketLabel(bucketIdentifier);
-            if (bestCandidate) {
-                const candidateName = bestCandidate.label || bestCandidate.email;
-                alertMsg = `Antigravity Account Switcher · Rate Limit: ${cleanName} (${windowLabel}) is exhausted (0%) for ${email}! Switch to ${candidateName} (${bestCandidate.percent}% available)?`;
-            } else {
-                alertMsg = `Antigravity Account Switcher · Rate Limit: ${cleanName} (${windowLabel}) is exhausted (0% remaining).`;
-            }
+        if (bestCandidate) {
+            const candidateName = bestCandidate.label || bestCandidate.email;
+            alertMsg = `Antigravity Account Switcher · Quota Alert (${email}): ${combinedSummary}. Switch to ${candidateName} (${bestCandidate.percent}% available)?`;
         } else {
-            const summary = this.formatExhaustedBucketsSummary(exhaustedBuckets);
-            if (bestCandidate) {
-                const candidateName = bestCandidate.label || bestCandidate.email;
-                alertMsg = `Antigravity Account Switcher · Rate Limit: ${summary} for ${email}! Switch to ${candidateName} (${bestCandidate.percent}% available)?`;
-            } else {
-                alertMsg = `Antigravity Account Switcher · Rate Limit: ${summary} (0% remaining).`;
-            }
+            alertMsg = `Antigravity Account Switcher · Quota Alert (${email}): ${combinedSummary}.`;
         }
 
         if (bestCandidate) {
@@ -792,7 +814,32 @@ export class QuotaMonitorService implements vscode.Disposable {
             autoSwitchOnExhaustion: config.autoSwitchOnExhaustion !== false,
             autoRoundRobin: config.autoRoundRobin === true,
             enableQuotaAudio: config.enableQuotaAudio !== false,
+            quotaAlertScope:
+                config.quotaAlertScope === "gemini" || config.quotaAlertScope === "claude-gpt"
+                    ? config.quotaAlertScope
+                    : "all",
+            autoSwitchTriggerBucket: config.autoSwitchTriggerBucket,
+            autoSwitchThresholdPercent: config.autoSwitchThresholdPercent,
+            autoSwitchGroupPriority: config.autoSwitchGroupPriority,
         };
+    }
+
+    private matchesAlertScope(
+        bucket: AntigravityQuotaSummaryBucket & { groupDisplayName?: string },
+    ): boolean {
+        const scope = this.config.quotaAlertScope || "all";
+        if (scope === "all") {
+            return true;
+        }
+        const label = `${bucket.groupDisplayName || ""} ${bucket.displayName || ""} ${bucket.description || ""}`.toLowerCase();
+        const isClaudeGpt = /claude|gpt|anthropic|openai/.test(label);
+        if (scope === "gemini") {
+            return !isClaudeGpt;
+        }
+        if (scope === "claude-gpt") {
+            return isClaudeGpt;
+        }
+        return true;
     }
 
     public dispose(): void {

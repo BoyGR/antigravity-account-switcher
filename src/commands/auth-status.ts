@@ -39,7 +39,7 @@ export function registerAuthStatusCommand(
                                     vscode.ProgressLocation
                                         .Notification,
                                 title:
-                                    "Reading Antigravity auth status...",
+                                    "Antigravity Account Switcher: Reading auth status...",
                                 cancellable: false,
                             },
                             async () =>

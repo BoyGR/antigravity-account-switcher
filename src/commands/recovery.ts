@@ -44,7 +44,7 @@ export function registerRecoveryCommands(
             await vscode.window.withProgress(
                 {
                     location: vscode.ProgressLocation.Notification,
-                    title: "Antigravity: Reconnecting to Hub...",
+                    title: "Antigravity Account Switcher: Reconnecting to Hub...",
                     cancellable: false,
                 },
                 async progress => {
@@ -89,7 +89,7 @@ export function registerRecoveryCommands(
             await vscode.window.withProgress(
                 {
                     location: vscode.ProgressLocation.Notification,
-                    title: "Antigravity: Restarting Backend Process...",
+                    title: "Antigravity Account Switcher: Restarting Backend Process...",
                     cancellable: false,
                 },
                 async progress => {

@@ -132,7 +132,7 @@ export function registerSignOutCommand(
                                     .Notification,
 
                             title:
-                                "Antigravity: signing out...",
+                                "Antigravity Account Switcher: Signing out...",
 
                             cancellable: false,
                         },

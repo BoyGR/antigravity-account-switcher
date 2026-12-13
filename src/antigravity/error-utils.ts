@@ -68,6 +68,16 @@ export function formatFriendlyErrorMessage(error: unknown): string {
     const { message, combined } = extractErrorDetails(error);
 
     if (
+        combined.includes("429") ||
+        combined.includes("too many requests") ||
+        combined.includes("resource_exhausted") ||
+        combined.includes("rate limit") ||
+        combined.includes("quota exceeded")
+    ) {
+        return "Rate limit reached (HTTP 429). Please wait for your quota to reset or switch to another account.";
+    }
+
+    if (
         combined.includes("enotfound") ||
         combined.includes("eai_again") ||
         combined.includes("no such host") ||

@@ -89,8 +89,8 @@ export async function recordDailyQuotaSnapshot(
     }
 
     records.sort((a, b) => a.date.localeCompare(b.date));
-    if (records.length > 14) {
-        records.splice(0, records.length - 14);
+    if (records.length > 30) {
+        records.splice(0, records.length - 30);
     }
 
     state.accounts[normalizedEmail] = records;
@@ -99,7 +99,7 @@ export async function recordDailyQuotaSnapshot(
 
 export function getAllAccountsQuotaHistory(
     context: vscode.ExtensionContext,
-    days = 7,
+    days = 30,
 ): Record<string, DailyQuotaRecord[]> {
     const existing =
         context.globalState.get<QuotaHistoryState>(QUOTA_HISTORY_KEY);

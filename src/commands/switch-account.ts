@@ -164,8 +164,8 @@ export function registerSwitchAccountCommand(
                         {
                             location: vscode.ProgressLocation.Notification,
                             title: canInstantSwitch
-                                ? `Switching to ${displayName} instantly...`
-                                : `Switching to ${displayName}...`,
+                                ? `Antigravity Account Switcher: Switching to ${displayName} instantly...`
+                                : `Antigravity Account Switcher: Switching to ${displayName}...`,
                             cancellable: false,
                         },
                         async () => {

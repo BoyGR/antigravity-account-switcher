@@ -18,6 +18,8 @@ export interface ManagedAntigravityAccount {
     colorTag?: string;
     group?: string;
     plan?: string;
+    planChangedFrom?: string;
+    planChangedTo?: string;
     g1Tier?: string;
     isPro?: boolean;
     profilePictureUrl?: string;
@@ -29,6 +31,31 @@ export interface ManagedAntigravityAccount {
 interface AccountRegistryState {
     version: 1;
     accounts: Record<string, ManagedAntigravityAccount>;
+}
+
+export async function dismissPlanNotice(
+    context: vscode.ExtensionContext,
+    email: string,
+): Promise<void> {
+    const normalized = normalizeEmail(email);
+    const existingState = context.globalState.get<AccountRegistryState>(STORAGE_KEY);
+    if (!existingState || existingState.version !== 1 || !existingState.accounts[normalized]) {
+        return;
+    }
+
+    const updated: ManagedAntigravityAccount = {
+        ...existingState.accounts[normalized],
+        planChangedFrom: undefined,
+        planChangedTo: undefined,
+    };
+
+    await context.globalState.update(STORAGE_KEY, {
+        version: 1,
+        accounts: {
+            ...existingState.accounts,
+            [normalized]: updated,
+        },
+    } satisfies AccountRegistryState);
 }
 
 function normalizeEmail(email: string): string {
@@ -111,6 +138,13 @@ export async function saveCurrentAccountMetadata(
     const normalizedLabel =
         label?.trim() || existing?.label || undefined;
 
+    const nextPlan = current.plan || existing?.plan;
+    const planChanged = Boolean(
+        existing?.plan &&
+        current.plan &&
+        existing.plan.trim().toLowerCase() !== current.plan.trim().toLowerCase(),
+    );
+
     const account: ManagedAntigravityAccount = {
         email,
         label: normalizedLabel,
@@ -120,7 +154,9 @@ export async function saveCurrentAccountMetadata(
             undefined,
         colorTag: existing?.colorTag,
         group: existing?.group,
-        plan: current.plan || existing?.plan,
+        plan: nextPlan,
+        planChangedFrom: planChanged ? existing?.plan : existing?.planChangedFrom,
+        planChangedTo: planChanged ? current.plan : existing?.planChangedTo,
         g1Tier: current.g1Tier || existing?.g1Tier,
         isPro: typeof current.isPro === "boolean" ? current.isPro : existing?.isPro,
         profilePictureUrl: current.profilePictureUrl || existing?.profilePictureUrl,

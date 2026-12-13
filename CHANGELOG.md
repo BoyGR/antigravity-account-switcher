@@ -2,6 +2,28 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
+## [2.1.4] - 2026-12-13
+
+### Improved & Fixed
+- **Consistent Extension Prefix & Combined Quota Alerts**:
+  - Prefixed all progress notifications (`Switching to ...`, `Google Sign-In`, `Reconnecting to Hub...`, `Restarting Backend Process...`, `Reading auth status...`, `Re-authentication in progress...`, `Waiting for sign-in...`, `Signing out...`) with `Antigravity Account Switcher:`.
+  - Combined simultaneous exhausted (`0%`) and low-quota (`≤ threshold%`) buckets into a single aggregated notification per check cycle instead of stacking two separate popups.
+- **Toolbar Matrix Button, 50:50 Tabs & Cleaner Startup State**:
+  - Balanced the **Overview** and **Accounts** tabs to an even 50:50 grid (`repeat(2, minmax(0, 1fr))`), and moved **Quota Matrix** (`$(table)`) into the top-right toolbar next to **Refresh**.
+  - Upgraded **Quota Matrix** with a **Usage History & Dates** view supporting `7d`/`14d`/`30d` presets, custom `From`–`To` date range filtering, cross-account average/lowest comparison, SVG trend bars, and a 30-day daily snapshot log.
+  - Shortened plan badge labels (`Pro`, `Ultra`, `Plus`, `Starter`, `Free`, keeping the full name in tooltips) and removed the redundant `Instant` pill across Overview, Accounts, and Matrix for clean narrow-sidebar alignment.
+  - Added **Quota Alert Scope** (`All models`, `Gemini only`, or `Claude + GPT only`) in Settings and `QuotaMonitorService` so users focused on Gemini can mute Claude/GPT quota alerts.
+  - Hid the **Refresh** and **+ Sign In with Google** buttons while initial session probing (`Checking...` / `Reading Antigravity session...`) is still in progress; they appear only once Antigravity responds with an offline or disconnected state.
+- **Polish, HTTP 429 Handling & Asset Hygiene**:
+  - Separated Gemini (`Gemini 5h` / `Gemini Weekly`) from `Claude + GPT` in Quota Matrix Live Comparison, updated the Matrix modal button to `Close`, and switched Matrix filter/history controls to partial DOM updates so clicking `7d`/`14d`/`30d` or switching modes never flashes the modal.
+  - Added friendly HTTP `429` / `RESOURCE_EXHAUSTED` error formatting (EN & ID) in `error-utils.ts` and the webview.
+  - Tightened saved quota card spacing, fixed narrow-sidebar (`≤ 280px`) modal/Settings footer wrapping and `Clear Token Vault...` icon alignment, renamed `media/` to `assets/`, and excluded `scripts/**` from `.vsix` packaging.
+- **Offline Retry Banner & Plan Change Hint**:
+  - Added a lightweight `Offline — retrying automatically...` banner with a **Retry** button when network/DNS errors occur, backed by automatic retry scheduling that clears as soon as connectivity returns.
+  - Added a subtle, dismissible `Plan updated: <old> → <new>. Re-capture if needed.` notice inside account cards whenever a plan upgrade or downgrade is detected.
+
+---
+
 ## [2.1.3] - 2026-12-12
 
 ### Fixed

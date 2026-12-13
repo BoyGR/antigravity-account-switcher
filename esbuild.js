@@ -6,9 +6,9 @@ const isProduction = process.argv.includes("--production");
 const isWatch = process.argv.includes("--watch");
 
 async function main() {
-    // 1. Ensure dist and dist/media directories exist
+    // 1. Ensure dist and dist/assets directories exist
     fs.mkdirSync(path.join(__dirname, "dist"), { recursive: true });
-    fs.mkdirSync(path.join(__dirname, "dist", "media"), { recursive: true });
+    fs.mkdirSync(path.join(__dirname, "dist", "assets"), { recursive: true });
 
     // 2. Extension config
     const extensionCtx = await esbuild.context({
@@ -27,9 +27,9 @@ async function main() {
 
     // 3. Webview JS config
     const webviewJsCtx = await esbuild.context({
-        entryPoints: ["media/account-switcher.js"],
+        entryPoints: ["assets/account-switcher.js"],
         bundle: false,
-        outfile: "dist/media/account-switcher.js",
+        outfile: "dist/assets/account-switcher.js",
         minify: isProduction,
         sourcemap: !isProduction,
         target: ["es2020", "chrome100"],
@@ -38,19 +38,19 @@ async function main() {
 
     // 4. Webview CSS config
     const webviewCssCtx = await esbuild.context({
-        entryPoints: ["media/account-switcher.css"],
+        entryPoints: ["assets/account-switcher.css"],
         bundle: false,
-        outfile: "dist/media/account-switcher.css",
+        outfile: "dist/assets/account-switcher.css",
         minify: isProduction,
         logLevel: "info",
     });
 
-    // 5. Copy media assets & vendor scripts
+    // 5. Copy static assets & vendor scripts
     const copyAssets = () => {
         const filesToCopy = ["antigravity.svg", "icon.png", "antigravity.woff"];
         for (const file of filesToCopy) {
-            const src = path.join(__dirname, "media", file);
-            const dest = path.join(__dirname, "dist", "media", file);
+            const src = path.join(__dirname, "assets", file);
+            const dest = path.join(__dirname, "dist", "assets", file);
             if (fs.existsSync(src)) {
                 fs.copyFileSync(src, dest);
             }

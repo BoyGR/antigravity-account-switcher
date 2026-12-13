@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as vscode from "vscode";
 
 import {
+    dismissPlanNotice,
     getManagedAccounts,
     ManagedAntigravityAccount,
     removeManagedAccount,
@@ -14,7 +15,7 @@ import {
     updateManagedAccountPicture,
 } from "../antigravity/account-registry";
 import { IdeStateService } from "../antigravity/ide-state-service";
-import { formatFriendlyErrorMessage } from "../antigravity/error-utils";
+import { formatFriendlyErrorMessage, isNetworkError } from "../antigravity/error-utils";
 
 import {
     getManagedAccountUsageSnapshots,
@@ -115,6 +116,8 @@ interface AccountSwitcherPreferences {
 
     autoSwitchTriggerBucket?: "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt";
 
+    quotaAlertScope?: "all" | "gemini" | "claude-gpt";
+
     autoSwitchThresholdPercent?: number;
 
     autoSwitchGroupPriority?: string;
@@ -126,6 +129,7 @@ interface ResolvedAccountSwitcherPreferences
 }
 
 type WebviewMessage =
+    | { type: "dismissPlanNotice"; email?: string }
     | { type: "ready" }
     | { type: "refresh" }
     | { type: "addAccount" }
@@ -203,6 +207,7 @@ type WebviewMessage =
               allowDirectGoogleOAuth?: boolean;
               addAccountMethod?: "ask" | "local" | "oauth";
               autoSwitchTriggerBucket?: "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt";
+              quotaAlertScope?: "all" | "gemini" | "claude-gpt";
               autoSwitchThresholdPercent?: number;
               autoSwitchGroupPriority?: string;
           };
@@ -226,6 +231,8 @@ interface AccountSwitcherSnapshot {
     usageError?: string;
 
     error?: string;
+
+    networkOffline?: boolean;
 
     quotaHistory?: Record<string, DailyQuotaRecord[]>;
 
@@ -398,7 +405,7 @@ export class AntigravityAccountWebviewProvider
         this.snapshot = {
             accounts: getManagedAccounts(this.context),
             usageSnapshots: getManagedAccountUsageSnapshots(this.context),
-            quotaHistory: getAllAccountsQuotaHistory(this.context, 7),
+            quotaHistory: getAllAccountsQuotaHistory(this.context, 30),
         };
 
         const prefs = this.getStoredPreferences();
@@ -411,13 +418,17 @@ export class AntigravityAccountWebviewProvider
                 smartQuotaFallback: prefs.smartQuotaFallback,
                 autoRoundRobin: prefs.autoRoundRobin,
                 enableQuotaAudio: prefs.enableQuotaAudio,
+                quotaAlertScope: prefs.quotaAlertScope,
+                autoSwitchTriggerBucket: prefs.autoSwitchTriggerBucket,
+                autoSwitchThresholdPercent: prefs.autoSwitchThresholdPercent,
+                autoSwitchGroupPriority: prefs.autoSwitchGroupPriority,
             },
             async usage => {
                 this.snapshot = {
                     ...this.snapshot,
                     usage,
                     usageSnapshots: getManagedAccountUsageSnapshots(this.context),
-                    quotaHistory: getAllAccountsQuotaHistory(this.context, 7),
+                    quotaHistory: getAllAccountsQuotaHistory(this.context, 30),
                 };
                 this.statusBarManager?.update(
                     this.snapshot.current,
@@ -459,13 +470,13 @@ export class AntigravityAccountWebviewProvider
             vscode.Uri.joinPath(
                 this.context.extensionUri,
                 "dist",
-                "media",
+                "assets",
             );
 
         const sourceMediaUri =
             vscode.Uri.joinPath(
                 this.context.extensionUri,
-                "media",
+                "assets",
             );
 
         webview.options = {
@@ -627,10 +638,15 @@ export class AntigravityAccountWebviewProvider
             | string
             | undefined;
 
+        let networkOffline = false;
+
         try {
             runtime =
                 await inspectAntigravityHub();
         } catch (runtimeError) {
+            if (isNetworkError(runtimeError)) {
+                networkOffline = true;
+            }
             error =
                 formatFriendlyErrorMessage(runtimeError);
         }
@@ -642,6 +658,9 @@ export class AntigravityAccountWebviewProvider
             error =
                 undefined;
         } catch (accountError) {
+            if (isNetworkError(accountError)) {
+                networkOffline = true;
+            }
             error =
                 formatFriendlyErrorMessage(accountError);
 
@@ -712,6 +731,9 @@ export class AntigravityAccountWebviewProvider
                     usage,
                 );
             } catch (usageReadError) {
+                if (isNetworkError(usageReadError)) {
+                    networkOffline = true;
+                }
                 const rawUsageError =
                     usageReadError instanceof Error
                         ? usageReadError.message
@@ -822,7 +844,8 @@ export class AntigravityAccountWebviewProvider
             usageSnapshots,
             usageError,
             error,
-            quotaHistory: getAllAccountsQuotaHistory(this.context, 7),
+            networkOffline,
+            quotaHistory: getAllAccountsQuotaHistory(this.context, 30),
             vaultedEmails,
             isVaultSupported: this.tokenVault?.isSupported() === true,
             burnRates,
@@ -837,7 +860,7 @@ export class AntigravityAccountWebviewProvider
 
         const reachable = Boolean(runtime?.health?.reachable);
         const success =
-            Boolean(current || reachable);
+            !networkOffline && Boolean(current || reachable);
 
         this.isProbing = false;
 
@@ -915,7 +938,7 @@ export class AntigravityAccountWebviewProvider
                               .asWebviewUri(
                                   vscode.Uri.joinPath(
                                       this.context.extensionUri,
-                                      "media",
+                                      "assets",
                                       "icon.png",
                                   ),
                               )
@@ -956,7 +979,7 @@ export class AntigravityAccountWebviewProvider
                 getManagedAccountUsageSnapshots(
                     this.context,
                 ),
-            quotaHistory: getAllAccountsQuotaHistory(this.context, 7),
+            quotaHistory: getAllAccountsQuotaHistory(this.context, 30),
             vaultedEmails,
             workspaceBinding: getActiveWorkspaceBinding(this.context),
         };
@@ -1043,13 +1066,15 @@ export class AntigravityAccountWebviewProvider
         message: WebviewMessage,
     ): Promise<void> {
         switch (message.type) {
-            case "ready":
-                if (this.snapshot.current !== undefined) {
-                    await this.postState(false);
-                    void this.refresh(true);
-                } else {
-                    void this.refresh(false);
+            case "dismissPlanNotice":
+                if (message.email) {
+                    await dismissPlanNotice(this.context, message.email);
+                    await this.refreshLocalAccounts();
                 }
+                return;
+
+            case "ready":
+                void this.refresh(false);
                 return;
 
             case "refresh":
@@ -1470,6 +1495,11 @@ export class AntigravityAccountWebviewProvider
                 ? (input.autoSwitchTriggerBucket as "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt")
                 : "any";
 
+        const quotaAlertScope =
+            ["all", "gemini", "claude-gpt"].includes(input.quotaAlertScope as string)
+                ? (input.quotaAlertScope as "all" | "gemini" | "claude-gpt")
+                : "all";
+
         const autoSwitchThresholdPercent =
             typeof input.autoSwitchThresholdPercent === "number" &&
             input.autoSwitchThresholdPercent >= 0 &&
@@ -1506,6 +1536,7 @@ export class AntigravityAccountWebviewProvider
             allowDirectGoogleOAuth,
             addAccountMethod,
             autoSwitchTriggerBucket,
+            quotaAlertScope,
             autoSwitchThresholdPercent,
             autoSwitchGroupPriority,
         };
@@ -1565,6 +1596,7 @@ export class AntigravityAccountWebviewProvider
             allowDirectGoogleOAuth?: boolean;
             addAccountMethod?: "ask" | "local" | "oauth";
             autoSwitchTriggerBucket?: "any" | "gemini-5h" | "gemini-weekly" | "claude-gpt";
+            quotaAlertScope?: "all" | "gemini" | "claude-gpt";
             autoSwitchThresholdPercent?: number;
             autoSwitchGroupPriority?: string;
         },
@@ -1588,6 +1620,7 @@ export class AntigravityAccountWebviewProvider
             autoRoundRobin: preferences.autoRoundRobin,
             enableQuotaAudio: preferences.enableQuotaAudio,
             autoSwitchTriggerBucket: preferences.autoSwitchTriggerBucket,
+            quotaAlertScope: preferences.quotaAlertScope,
             autoSwitchThresholdPercent: preferences.autoSwitchThresholdPercent,
             autoSwitchGroupPriority: preferences.autoSwitchGroupPriority,
         });
@@ -1597,6 +1630,7 @@ export class AntigravityAccountWebviewProvider
         await config.update("allowDirectGoogleOAuth", preferences.allowDirectGoogleOAuth, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
         await config.update("addAccountMethod", preferences.addAccountMethod, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
         await config.update("autoSwitchTriggerBucket", preferences.autoSwitchTriggerBucket, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
+        await config.update("quotaAlertScope", preferences.quotaAlertScope, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
         await config.update("autoSwitchThresholdPercent", preferences.autoSwitchThresholdPercent, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
         await config.update("autoSwitchGroupPriority", preferences.autoSwitchGroupPriority, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
         if (typeof preferences.showQuotaAnalytics === "boolean") {
@@ -1623,7 +1657,7 @@ export class AntigravityAccountWebviewProvider
             vscode.Uri.joinPath(
                 this.context.extensionUri,
                 "dist",
-                "media",
+                "assets",
                 "account-switcher.js",
             ).fsPath;
 
@@ -1632,11 +1666,11 @@ export class AntigravityAccountWebviewProvider
                 ? vscode.Uri.joinPath(
                     this.context.extensionUri,
                     "dist",
-                    "media",
+                    "assets",
                 )
                 : vscode.Uri.joinPath(
                     this.context.extensionUri,
-                    "media",
+                    "assets",
                 );
 
         const cssUri =
@@ -1731,10 +1765,19 @@ export function registerAntigravityAccountWebview(
             },
         );
 
+    const matrixCommand =
+        vscode.commands.registerCommand(
+            "boygr.antigravityAccountSwitcher.openQuotaMatrix",
+            async () => {
+                await provider.openQuotaMatrix();
+            },
+        );
+
     context.subscriptions.push(
         provider,
         registration,
         settingsCommand,
+        matrixCommand,
     );
 
     void provider.refresh();

@@ -146,7 +146,7 @@ export function registerReAuthCommand(
                                         .Notification,
 
                                 title:
-                                    "Antigravity: re-authentication in progress...",
+                                    "Antigravity Account Switcher: Re-authentication in progress...",
 
                                 cancellable: false,
                             },

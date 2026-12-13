@@ -180,7 +180,7 @@ export async function addOrSwitchGoogleAccount(
         const result = await vscode.window.withProgress(
             {
                 location: vscode.ProgressLocation.Notification,
-                title: "Antigravity Google Sign-In",
+                title: "Antigravity Account Switcher: Google Sign-In",
                 cancellable: true,
             },
             async (progress, token) => {

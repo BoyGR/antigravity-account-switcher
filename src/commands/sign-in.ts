@@ -136,7 +136,7 @@ export function registerSignInCommand(
                                     vscode.ProgressLocation
                                         .Notification,
                                 title:
-                                    "Antigravity: waiting for sign-in...",
+                                    "Antigravity Account Switcher: Waiting for sign-in...",
                                 cancellable: false,
                             },
                             async () =>

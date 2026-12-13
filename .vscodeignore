@@ -1,10 +1,11 @@
 # Development sources
 src/**
+scripts/**
 tsconfig.json
 esbuild.js
 out/**
-media/account-switcher.js
-media/account-switcher.css
+assets/account-switcher.js
+assets/account-switcher.css
 
 # Development configuration
 .vscode/**

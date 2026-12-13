@@ -2,14 +2,14 @@
     "name": "antigravity-account-switcher",
     "displayName": "Antigravity Account Switcher",
     "description": "Manage and switch Google accounts used by Google Antigravity across Visual Studio Code, Google Antigravity IDE, Cursor, and other VS Code-compatible editors through Antigravity's existing authentication flow.",
-    "version": "2.1.3",
+    "version": "2.1.4",
     "publisher": "boygr",
     "author": {
         "name": "Boy Gilang Ramadhan",
         "url": "https://boygr.com"
     },
     "license": "MIT",
-    "icon": "media/icon.png",
+    "icon": "assets/icon.png",
     "homepage": "https://boygr.com",
     "bugs": {
         "url": "https://github.com/BoyGR/antigravity-account-switcher/issues"
@@ -119,6 +119,12 @@
                 "icon": "$(gear)"
             },
             {
+                "command": "boygr.antigravityAccountSwitcher.openQuotaMatrix",
+                "title": "Quota Matrix",
+                "category": "Antigravity Account Switcher",
+                "icon": "$(table)"
+            },
+            {
                 "command": "boygr.antigravityAccountSwitcher.statusBarMenu",
                 "title": "Status Bar Menu",
                 "category": "Antigravity Account Switcher"
@@ -182,7 +188,7 @@
             "antigravity-logo": {
                 "description": "Antigravity Account Switcher Logo",
                 "default": {
-                    "fontPath": "media/antigravity.woff",
+                    "fontPath": "assets/antigravity.woff",
                     "fontCharacter": "\\f101"
                 }
             }
@@ -192,7 +198,7 @@
                 {
                     "id": "antigravityAccounts",
                     "title": "Antigravity Account Switcher",
-                    "icon": "media/antigravity.svg"
+                    "icon": "assets/antigravity.svg"
                 }
             ]
         },
@@ -202,7 +208,7 @@
                     "id": "boygr.antigravityAccountSwitcher.accountsView",
                     "name": "Antigravity Account Switcher",
                     "type": "webview",
-                    "icon": "media/antigravity.svg",
+                    "icon": "assets/antigravity.svg",
                     "contextualTitle": "Antigravity Account Switcher"
                 }
             ]
@@ -215,13 +221,24 @@
                     "group": "navigation@1"
                 },
                 {
-                    "command": "boygr.antigravityAccountSwitcher.openSettings",
+                    "command": "boygr.antigravityAccountSwitcher.openQuotaMatrix",
                     "when": "view == boygr.antigravityAccountSwitcher.accountsView",
                     "group": "navigation@2"
+                },
+                {
+                    "command": "boygr.antigravityAccountSwitcher.openSettings",
+                    "when": "view == boygr.antigravityAccountSwitcher.accountsView",
+                    "group": "navigation@3"
                 }
             ]
         },
         "keybindings": [
+            {
+                "command": "boygr.antigravityAccountSwitcher.openQuotaMatrix",
+                "title": "Quota Matrix",
+                "category": "Antigravity Account Switcher",
+                "icon": "$(table)"
+            },
             {
                 "command": "boygr.antigravityAccountSwitcher.statusBarMenu",
                 "key": "alt+a",
@@ -384,6 +401,21 @@
                         "Direct Google OAuth (Shows ToS warning first)"
                     ],
                     "description": "Default method used when clicking Add Account."
+                },
+                "boygr.antigravityAccountSwitcher.quotaAlertScope": {
+                    "type": "string",
+                    "default": "all",
+                    "enum": [
+                        "all",
+                        "gemini",
+                        "claude-gpt"
+                    ],
+                    "enumDescriptions": [
+                        "Alert on all model groups (Gemini and Claude + GPT)",
+                        "Alert on Gemini quota only (ignore Claude + GPT alerts)",
+                        "Alert on Claude + GPT quota only"
+                    ],
+                    "description": "Choose which model groups trigger low-quota and exhaustion notifications."
                 },
                 "boygr.antigravityAccountSwitcher.autoSwitchTriggerBucket": {
                     "type": "string",

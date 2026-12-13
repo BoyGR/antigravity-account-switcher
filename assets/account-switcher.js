@@ -135,8 +135,23 @@
         matrixSearch:
             "",
 
+        initialProbeDone:
+            false,
+
         matrixSort:
             "quota",
+
+        matrixViewMode:
+            "live",
+
+        matrixHistoryDays:
+            7,
+
+        matrixFromDate:
+            "",
+
+        matrixToDate:
+            "",
 
         clearVaultConfirmOpen:
             false,
@@ -209,6 +224,14 @@
             return "";
         }
         const lower = errorMessage.toLowerCase();
+        if (
+            lower.includes("rate limit reached (http 429)") ||
+            lower.includes("http 429") ||
+            lower.includes("too many requests") ||
+            lower.includes("resource_exhausted")
+        ) {
+            return t("rateLimitError");
+        }
         if (
             lower.includes("dns or internet connection issue") ||
             lower.includes("enotfound") ||
@@ -843,6 +866,9 @@
             accountPlan:
                 "Account Plan",
 
+            rateLimitError:
+                "Rate limit reached (HTTP 429). Please wait for your quota to reset or switch to another account.",
+
             networkDnsError:
                 "Cannot reach Google servers (DNS or internet connection issue). Check your internet, VPN, or proxy, then retry.",
 
@@ -854,6 +880,15 @@
 
             networkConnectionError:
                 "Unable to connect to Antigravity or Google right now. Check your connection, click Refresh, or reload the window.",
+
+            networkOfflineRetrying:
+                "Offline — retrying automatically...",
+
+            retry:
+                "Retry",
+
+            planUpdatedHint:
+                "Plan updated: {from} → {to}. Re-capture if needed.",
 
             selectPlan:
                 "Select Plan",
@@ -1481,6 +1516,9 @@
             plan:
                 "Paket",
 
+            rateLimitError:
+                "Batas penggunaan tercapai (HTTP 429). Silakan tunggu reset kuota atau beralih ke akun lain.",
+
             networkDnsError:
                 "Tidak dapat menjangkau server Google (masalah DNS atau koneksi internet). Periksa internet, VPN, atau proxy lalu coba lagi.",
 
@@ -1492,6 +1530,15 @@
 
             networkConnectionError:
                 "Tidak dapat terhubung ke Antigravity atau Google saat ini. Periksa koneksi, klik Refresh, atau muat ulang jendela.",
+
+            networkOfflineRetrying:
+                "Koneksi terputus — mencoba ulang otomatis...",
+
+            retry:
+                "Coba Lagi",
+
+            planUpdatedHint:
+                "Paket diperbarui: {from} → {to}. Tangkap ulang jika perlu.",
 
             accountPlan:
                 "Paket Akun",
@@ -2669,36 +2716,49 @@
         }
 
         let planName = "";
+        let shortName = "";
         let planClass = "plan-free";
         let iconSymbol = "";
 
         const upper = raw.toUpperCase();
         if (upper.includes("ULTRA")) {
             planName = "Google AI Ultra";
+            shortName = "Ultra";
             planClass = "plan-ultra";
             iconSymbol = "🌟";
         } else if (upper.includes("PLUS")) {
             planName = "Google AI Plus";
+            shortName = "Plus";
             planClass = "plan-plus";
             iconSymbol = "✨";
         } else if (upper.includes("AI_PREMIUM") || upper.includes("PREMIUM")) {
             planName = "Google AI Plus";
+            shortName = "Plus";
             planClass = "plan-plus";
             iconSymbol = "✨";
         } else if (upper.includes("PRO") || isPro) {
             planName = "Google AI Pro";
+            shortName = "Pro";
             planClass = "plan-pro";
             iconSymbol = "⭐";
         } else if (upper.includes("ENTERPRISE")) {
             planName = "Google AI Enterprise";
+            shortName = "Enterprise";
             planClass = "plan-pro";
             iconSymbol = "🏢";
+        } else if (upper.includes("STARTER")) {
+            planName = raw;
+            shortName = "Starter";
+            planClass = "plan-free";
+            iconSymbol = "✦";
         } else if (upper.includes("FREE") || upper.includes("STANDARD")) {
             planName = "Google AI Free";
+            shortName = "Free";
             planClass = "plan-free";
             iconSymbol = "✦";
         } else if (raw) {
             planName = raw.replace(/^G1_TIER_/, "").replace(/_/g, " ");
+            shortName = planName.length > 14 ? `${planName.slice(0, 12)}…` : planName;
             planClass = "plan-custom";
             iconSymbol = "✨";
         } else {
@@ -2707,6 +2767,7 @@
 
         return {
             name: planName,
+            shortName: shortName || planName,
             className: planClass,
             icon: iconSymbol,
         };
@@ -2721,7 +2782,7 @@
             return `
                 <span class="plan-pill ${escapeHtml(info.className)}" title="${escapeHtml(`Plan: ${info.name}`)}">
                     ${icon("star", "pill-icon")}
-                    <span class="plan-text">${escapeHtml(info.name)}</span>
+                    <span class="plan-text">${escapeHtml(info.shortName || info.name)}</span>
                 </span>
             `;
         } catch {
@@ -3844,18 +3905,6 @@
                                     }
 
                                     ${
-                                        state.isVaultSupported !== false &&
-                                        state.vaultedEmails?.includes(normalizeEmail(state.current.email))
-                                            ? `
-                                                <span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">
-                                                    ${icon("key", "pill-icon")}
-                                                    <span>${escapeHtml(t("instantBadge"))}</span>
-                                                </span>
-                                            `
-                                            : ""
-                                    }
-
-                                    ${
                                         managed?.group
                                             ? `
                                                 <span class="group-pill" title="Group: ${escapeHtml(managed.group)}">
@@ -4459,6 +4508,7 @@
                                             ${icon("trash")}
                                         </button>
                                     </div>
+                                    ${renderPlanChangeNotice(account)}
                                 </div>
 
                                 <div class="saved-meta-row">
@@ -4483,18 +4533,6 @@
                                         }
 
                                         ${
-                                            state.isVaultSupported !== false &&
-                                            state.vaultedEmails?.includes(normalizeEmail(account.email))
-                                                ? `
-                                                    <span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">
-                                                        ${icon("key", "pill-icon")}
-                                                        <span>${escapeHtml(t("instantBadge"))}</span>
-                                                    </span>
-                                                `
-                                                : ""
-                                        }
-
-                                        ${
                                             account.group
                                                 ? `
                                                     <span class="group-pill" title="Group: ${escapeHtml(account.group)}">
@@ -4505,6 +4543,7 @@
                                                 : ""
                                         }
                                     </div>
+                                    ${renderPlanChangeNotice(account)}
                                 </div>
 
 
@@ -5228,9 +5267,16 @@
                 const extraModelQuotas = [];
 
                 const rawGroups = Array.isArray(usage?.groups) ? usage.groups : [];
+                const geminiGroups = rawGroups.filter(g => String(g?.displayName || "").toLowerCase().includes("gemini"));
                 const isPrimaryGroup = (g) => {
+                    if (geminiGroups.length > 0) {
+                        return String(g?.displayName || "").toLowerCase().includes("gemini");
+                    }
                     const name = String(g?.displayName || "").toLowerCase();
-                    if (/gemini\s+models|claude|gpt|model\s+quotas?/.test(name)) {
+                    if (/claude|gpt/.test(name)) {
+                        return false;
+                    }
+                    if (/model\s+quotas?/.test(name)) {
                         return true;
                     }
                     const gBuckets = Array.isArray(g?.buckets) ? g.buckets : [];
@@ -5291,13 +5337,16 @@
 
                 for (const eg of extraGroups) {
                     const gName = eg?.displayName || "";
+                    const shortGroup = /claude|gpt/i.test(gName) ? "Claude + GPT" : gName;
                     const gBuckets = Array.isArray(eg?.buckets) ? eg.buckets : [];
                     for (const b of gBuckets) {
                         if (typeof b.remainingFraction === "number" && !b.disabled) {
                             const effFrac = getEffectiveRemainingFraction(b);
                             const pct = typeof effFrac === "number" ? Math.max(0, Math.min(100, Math.round(effFrac * 100))) : null;
                             const resetStr = b.resetTime ? formatResetTime(b.resetTime) : "";
-                            const label = gName || b.displayName || b.bucketId || "Model";
+                            const winRaw = (b.window || b.displayName || "").toLowerCase();
+                            const winTag = /5h|5-hour|5 hour/.test(winRaw) ? "5h" : /week|7 day/.test(winRaw) ? "Weekly" : (b.displayName || "");
+                            const label = shortGroup && winTag ? `${shortGroup} (${winTag})` : (shortGroup || b.displayName || b.bucketId || "Model");
                             extraModelQuotas.push({ label, pct, resetStr });
                         }
                     }
@@ -5356,7 +5405,6 @@
                         <!-- Tier 2: Badges Row -->
                         <div class="matrix-badges-row">
                             ${renderPlanBadge(isActive ? (state.current || account) : account)}
-                            ${state.isVaultSupported !== false && state.vaultedEmails?.includes(normalizeEmail(account.email)) ? `<span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">${icon("key", "pill-icon")}<span>${escapeHtml(t("instantBadge"))}</span></span>` : ""}
                             ${localLabel ? `<span class="account-label">${escapeHtml(localLabel)}</span>` : ""}
                             ${account.group ? `<span class="group-pill" title="Group: ${escapeHtml(account.group)}">${icon("tag", "pill-icon")}<span>${escapeHtml(account.group)}</span></span>` : ""}
                         </div>
@@ -5365,7 +5413,7 @@
                         <div class="matrix-quota-grid">
                             <div class="matrix-quota-block">
                                 <div class="matrix-quota-label-row">
-                                    <span class="matrix-quota-dim">${escapeHtml(t("fiveHourShort") || "5h")}:</span>
+                                    <span class="matrix-quota-dim">${escapeHtml(geminiGroups.length > 0 ? `Gemini ${t("fiveHourShort") || "5h"}:` : `${t("fiveHourShort") || "5h"}:`)}</span>
                                     <strong>${typeof fiveHourPct === "number" ? `${fiveHourPct}%` : "-"}</strong>
                                 </div>
                                 <div class="matrix-quota-track">
@@ -5378,7 +5426,7 @@
 
                             <div class="matrix-quota-block">
                                 <div class="matrix-quota-label-row">
-                                    <span class="matrix-quota-dim">${escapeHtml(t("weeklyShort") || "Weekly")}:</span>
+                                    <span class="matrix-quota-dim">${escapeHtml(geminiGroups.length > 0 ? `Gemini ${t("weeklyShort") || "Weekly"}:` : `${t("weeklyShort") || "Weekly"}:`)}</span>
                                     <strong>${typeof weeklyPct === "number" ? `${weeklyPct}%` : "-"}</strong>
                                 </div>
                                 <div class="matrix-quota-track">
@@ -5405,13 +5453,279 @@
             }).join("");
     }
 
+    function renderMatrixHistoryHtml() {
+        const accounts = state.accounts || [];
+        const historyMap = state.quotaHistory || {};
+        const today = new Date().toISOString().split("T")[0];
+        const days = ui.matrixHistoryDays || 7;
+        const defaultFrom = new Date(Date.now() - (days - 1) * 86400000).toISOString().split("T")[0];
+        const fromDate = ui.matrixFromDate || defaultFrom;
+        const toDate = ui.matrixToDate || today;
+
+        const q = (ui.matrixSearch || "").trim().toLowerCase();
+        const filteredAccounts = q
+            ? accounts.filter(a =>
+                  [a.label, a.displayName, a.email, a.group]
+                      .filter(Boolean)
+                      .join(" ")
+                      .toLowerCase()
+                      .includes(q),
+              )
+            : accounts;
+
+        const accountRows = filteredAccounts.map(account => {
+            const norm = normalizeEmail(account.email);
+            const recs = (historyMap[norm] || [])
+                .filter(r => r.date >= fromDate && r.date <= toDate)
+                .sort((a, b) => a.date.localeCompare(b.date));
+            const avg =
+                recs.length > 0
+                    ? Math.round(recs.reduce((s, r) => s + r.lowestRemainingPercent, 0) / recs.length)
+                    : null;
+            const min =
+                recs.length > 0
+                    ? Math.min(...recs.map(r => r.lowestRemainingPercent))
+                    : null;
+            const displayName = account.label || account.displayName || account.email.split("@")[0];
+
+            const sparkBars = recs
+                .slice(-14)
+                .map((r, idx) => {
+                    const h = Math.max(2, Math.round((r.lowestRemainingPercent / 100) * 18));
+                    const y = 20 - h;
+                    const fill =
+                        r.lowestRemainingPercent <= 15
+                            ? "#ef4444"
+                            : r.lowestRemainingPercent <= 35
+                              ? "#f59e0b"
+                              : "#10b981";
+                    return `<rect x="${idx * 7}" y="${y}" width="5" height="${h}" rx="1" fill="${fill}"><title>${escapeHtml(r.date)}: ${r.lowestRemainingPercent}%</title></rect>`;
+                })
+                .join("");
+            const svgWidth = Math.max(14, recs.slice(-14).length * 7);
+
+            return {
+                account,
+                displayName,
+                recs,
+                avg,
+                min,
+                sparkBars,
+                svgWidth,
+            };
+        });
+
+        const dailyRows = [];
+        for (const item of accountRows) {
+            for (const r of item.recs) {
+                dailyRows.push({
+                    date: r.date,
+                    displayName: item.displayName,
+                    pct: r.lowestRemainingPercent,
+                });
+            }
+        }
+        dailyRows.sort((a, b) => b.date.localeCompare(a.date) || a.displayName.localeCompare(b.displayName));
+
+        return `
+            <div class="matrix-history-wrap">
+                <div class="matrix-history-controls">
+                    <div class="matrix-sort-chips">
+                        ${[7, 14, 30]
+                            .map(
+                                d => `
+                            <button
+                                type="button"
+                                class="matrix-sort-chip ${!ui.matrixFromDate && !ui.matrixToDate && days === d ? "active" : ""}"
+                                data-action="set-matrix-history-days"
+                                data-days="${d}"
+                            >${d}d</button>
+                        `,
+                            )
+                            .join("")}
+                    </div>
+                    <div class="matrix-date-range">
+                        <label class="matrix-date-label">
+                            <span>From</span>
+                            <input id="matrix-from-date" type="date" class="matrix-date-input" value="${escapeHtml(fromDate)}" />
+                        </label>
+                        <label class="matrix-date-label">
+                            <span>To</span>
+                            <input id="matrix-to-date" type="date" class="matrix-date-input" value="${escapeHtml(toDate)}" />
+                        </label>
+                    </div>
+                </div>
+
+                <div class="matrix-history-compare">
+                    <div class="matrix-section-title">Account Comparison (${escapeHtml(fromDate)} → ${escapeHtml(toDate)})</div>
+                    ${
+                        accountRows.length === 0
+                            ? `<div class="matrix-empty secondary-text">${escapeHtml(t("noMatchingAccounts"))}</div>`
+                            : `
+                        <table class="matrix-history-table">
+                            <thead>
+                                <tr>
+                                    <th>Account</th>
+                                    <th>Plan</th>
+                                    <th>Avg</th>
+                                    <th>Lowest</th>
+                                    <th>Trend</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${accountRows
+                                    .map(
+                                        row => `
+                                    <tr>
+                                        <td>
+                                            <div class="matrix-hist-acc">${escapeHtml(row.displayName)}</div>
+                                            <div class="matrix-hist-email secondary-text">${escapeHtml(row.account.email)}</div>
+                                        </td>
+                                        <td>${renderPlanBadge(row.account) || '<span class="secondary-text">-</span>'}</td>
+                                        <td><strong>${row.avg !== null ? `${row.avg}%` : "-"}</strong></td>
+                                        <td><strong>${row.min !== null ? `${row.min}%` : "-"}</strong></td>
+                                        <td>
+                                            ${
+                                                row.recs.length > 0
+                                                    ? `<svg width="${row.svgWidth}" height="20" viewBox="0 0 ${row.svgWidth} 20" class="matrix-spark-svg">${row.sparkBars}</svg>`
+                                                    : '<span class="secondary-text">No data</span>'
+                                            }
+                                        </td>
+                                    </tr>
+                                `,
+                                    )
+                                    .join("")}
+                            </tbody>
+                        </table>
+                    `
+                    }
+                </div>
+
+                <div class="matrix-history-daily">
+                    <div class="matrix-section-title">Daily Snapshot Log (${dailyRows.length})</div>
+                    ${
+                        dailyRows.length === 0
+                            ? `<div class="matrix-empty secondary-text">No usage history recorded in this date range yet.</div>`
+                            : `
+                        <table class="matrix-history-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Account</th>
+                                    <th>Lowest Remaining</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${dailyRows
+                                    .slice(0, 60)
+                                    .map(
+                                        r => `
+                                    <tr>
+                                        <td>${escapeHtml(r.date)}</td>
+                                        <td>${escapeHtml(r.displayName)}</td>
+                                        <td><strong>${r.pct}%</strong></td>
+                                    </tr>
+                                `,
+                                    )
+                                    .join("")}
+                            </tbody>
+                        </table>
+                    `
+                    }
+                </div>
+            </div>
+        `;
+    }
+
+    function renderMatrixModalBodyInner() {
+        const accounts = state.accounts || [];
+        const viewMode = ui.matrixViewMode === "history" ? "history" : "live";
+        const bodyContentHtml = viewMode === "history" ? renderMatrixHistoryHtml() : renderMatrixCardsHtml();
+
+        return `
+            <div class="matrix-mode-tabs">
+                <button
+                    type="button"
+                    class="matrix-sort-chip ${viewMode === "live" ? "active" : ""}"
+                    data-action="set-matrix-mode"
+                    data-mode="live"
+                >Live Comparison</button>
+                <button
+                    type="button"
+                    class="matrix-sort-chip ${viewMode === "history" ? "active" : ""}"
+                    data-action="set-matrix-mode"
+                    data-mode="history"
+                >Usage History &amp; Dates</button>
+            </div>
+
+            ${accounts.length > 1 ? `
+                <div class="matrix-filter-row">
+                    <div class="search-input-wrapper">
+                        <span class="search-input-icon">${icon("search")}</span>
+                        <input
+                            id="matrix-search"
+                            class="accounts-search-input"
+                            type="search"
+                            value="${escapeHtml(ui.matrixSearch || "")}"
+                            placeholder="${escapeHtml(t("searchAccountsPlaceholder"))}"
+                            autocomplete="off"
+                            spellcheck="false"
+                        >
+                        ${ui.matrixSearch ? `
+                            <button
+                                type="button"
+                                class="search-clear-btn"
+                                data-action="clear-matrix-search"
+                                title="${escapeHtml(t("clearSearch") || "Clear search")}"
+                                aria-label="${escapeHtml(t("clearSearch") || "Clear search")}"
+                            >✕</button>
+                        ` : ""}
+                    </div>
+
+                    ${viewMode === "live" ? `
+                        <div class="matrix-sort-chips">
+                            <span class="matrix-sort-label">${escapeHtml(t("sortBy") || "Sort:")}</span>
+                            <button
+                                type="button"
+                                class="matrix-sort-chip ${(!ui.matrixSort || ui.matrixSort === "quota") ? "active" : ""}"
+                                data-action="set-matrix-sort"
+                                data-sort="quota"
+                            >
+                                🟢 ${escapeHtml(t("highestQuota"))}
+                            </button>
+                            <button
+                                type="button"
+                                class="matrix-sort-chip ${ui.matrixSort === "reset" ? "active" : ""}"
+                                data-action="set-matrix-sort"
+                                data-sort="reset"
+                            >
+                                ⏱ ${escapeHtml(t("earliestReset"))}
+                            </button>
+                            <button
+                                type="button"
+                                class="matrix-sort-chip ${ui.matrixSort === "name" ? "active" : ""}"
+                                data-action="set-matrix-sort"
+                                data-sort="name"
+                            >
+                                🔤 ${escapeHtml(t("nameAZ"))}
+                            </button>
+                        </div>
+                    ` : ""}
+                </div>
+            ` : ""}
+
+            <div class="matrix-list" id="matrix-account-list">
+                ${bodyContentHtml}
+            </div>
+        `;
+    }
+
     function renderQuotaMatrixModal() {
         if (!ui.quotaMatrixOpen) {
             return "";
         }
 
         const accounts = state.accounts || [];
-        const cardsHtml = renderMatrixCardsHtml();
 
         return `
             <div class="matrix-modal-backdrop" data-action="close-quota-matrix">
@@ -5437,64 +5751,8 @@
                         </button>
                     </header>
 
-                    <div class="matrix-modal-body">
-                        ${accounts.length > 1 ? `
-                            <div class="matrix-filter-row">
-                                <div class="search-input-wrapper">
-                                    <span class="search-input-icon">${icon("search")}</span>
-                                    <input
-                                        id="matrix-search"
-                                        class="accounts-search-input"
-                                        type="search"
-                                        value="${escapeHtml(ui.matrixSearch || "")}"
-                                        placeholder="${escapeHtml(t("searchAccountsPlaceholder"))}"
-                                        autocomplete="off"
-                                        spellcheck="false"
-                                    >
-                                    ${ui.matrixSearch ? `
-                                        <button
-                                            type="button"
-                                            class="search-clear-btn"
-                                            data-action="clear-matrix-search"
-                                            title="${escapeHtml(t("clearSearch") || "Clear search")}"
-                                            aria-label="${escapeHtml(t("clearSearch") || "Clear search")}"
-                                        >✕</button>
-                                    ` : ""}
-                                </div>
-
-                                <div class="matrix-sort-chips">
-                                    <span class="matrix-sort-label">${escapeHtml(t("sortBy") || "Sort:")}</span>
-                                    <button
-                                        type="button"
-                                        class="matrix-sort-chip ${(!ui.matrixSort || ui.matrixSort === "quota") ? "active" : ""}"
-                                        data-action="set-matrix-sort"
-                                        data-sort="quota"
-                                    >
-                                        🟢 ${escapeHtml(t("highestQuota"))}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="matrix-sort-chip ${ui.matrixSort === "reset" ? "active" : ""}"
-                                        data-action="set-matrix-sort"
-                                        data-sort="reset"
-                                    >
-                                        ⏱ ${escapeHtml(t("earliestReset"))}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="matrix-sort-chip ${ui.matrixSort === "name" ? "active" : ""}"
-                                        data-action="set-matrix-sort"
-                                        data-sort="name"
-                                    >
-                                        🔤 ${escapeHtml(t("nameAZ"))}
-                                    </button>
-                                </div>
-                            </div>
-                        ` : ""}
-
-                        <div class="matrix-list" id="matrix-account-list">
-                            ${cardsHtml}
-                        </div>
+                    <div class="matrix-modal-body" id="matrix-modal-body">
+                        ${renderMatrixModalBodyInner()}
                     </div>
 
                     <footer class="matrix-modal-footer">
@@ -5504,7 +5762,7 @@
                             class="btn"
                             data-action="close-quota-matrix"
                         >
-                            ${escapeHtml(t("cancel") || "Close")}
+                            ${escapeHtml(t("close") || "Close")}
                         </button>
                     </footer>
                 </section>
@@ -5823,6 +6081,15 @@
                                     t("autoRoundRobinHint")
                                 )
                             }
+
+                            <label class="field">
+                                <span>Quota Alert Scope</span>
+                                <select data-setting="quotaAlertScope">
+                                    <option value="all" ${(!draft.quotaAlertScope || draft.quotaAlertScope === "all") ? "selected" : ""}>All models (Gemini + Claude/GPT)</option>
+                                    <option value="gemini" ${draft.quotaAlertScope === "gemini" ? "selected" : ""}>Gemini only (ignore Claude/GPT alerts)</option>
+                                    <option value="claude-gpt" ${draft.quotaAlertScope === "claude-gpt" ? "selected" : ""}>Claude + GPT only</option>
+                                </select>
+                            </label>
 
                             <label class="field">
                                 <span>Auto-Switch Trigger Bucket</span>
@@ -6706,6 +6973,28 @@
             </div>
         `;
     }
+    function renderPlanChangeNotice(account) {
+        if (!account?.planChangedFrom || !account?.planChangedTo) {
+            return "";
+        }
+        const msg = t("planUpdatedHint")
+            .replace("{from}", account.planChangedFrom)
+            .replace("{to}", account.planChangedTo);
+        return `
+            <div class="plan-change-notice" role="status">
+                <span class="plan-change-text">${escapeHtml(msg)}</span>
+                <button
+                    type="button"
+                    class="plan-change-dismiss"
+                    data-action="dismiss-plan-notice"
+                    data-email="${escapeHtml(account.email)}"
+                    title="${escapeHtml(t("dismiss") || "Dismiss")}"
+                    aria-label="${escapeHtml(t("dismiss") || "Dismiss")}"
+                >×</button>
+            </div>
+        `;
+    }
+
     function renderLinearTopBar() {
         const checking = Boolean(state.loading);
         const runtime = state.runtime || {};
@@ -6781,16 +7070,6 @@
                     data-tab="accounts"
                 >
                     Accounts${totalAccounts > 0 ? ` (${totalAccounts})` : ""}
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected="${tab === "matrix" ? "true" : "false"}"
-                    class="lp-tab ${tab === "matrix" ? "active" : ""}"
-                    data-action="set-tab"
-                    data-tab="matrix"
-                >
-                    Matrix
                 </button>
             </nav>
         `;
@@ -6917,11 +7196,25 @@
 
     function renderLinearOverview() {
         const checking = Boolean(state.loading);
+        if (!ui.initialProbeDone || (!state.current && checking)) {
+            return `
+                <div class="lp-section lp-empty-state lp-checking-state">
+                    <div class="lp-empty-title">${escapeHtml(t("checking"))}</div>
+                    <p class="lp-empty-desc">Reading Antigravity session...</p>
+                </div>
+            `;
+        }
         if (!state.current) {
+            const isOffline = state.connectionState === "offline";
+            const emptyTitle = isOffline ? t("antigravityOffline") : t("noAccountConnected");
+            const emptyDesc = isOffline
+                ? t("antigravityOfflineHint")
+                : formatFriendlyUiError(state.error) || t("signInHint");
+
             return `
                 <div class="lp-section lp-empty-state">
-                    <div class="lp-empty-title">${escapeHtml(checking ? t("checking") : t("noAccountConnected"))}</div>
-                    <p class="lp-empty-desc">${escapeHtml(checking ? "Reading Antigravity session..." : t("signInHint"))}</p>
+                    <div class="lp-empty-title">${escapeHtml(emptyTitle)}</div>
+                    <p class="lp-empty-desc">${escapeHtml(emptyDesc)}</p>
                     <div class="lp-empty-actions">
                         <button type="button" class="btn secondary-btn compact" data-action="refresh" ${isBusy() ? "disabled" : ""}>
                             ${icon("refresh")}
@@ -7059,17 +7352,6 @@
                                 <div class="lp-badges-strip">
                                     ${renderPlanBadge(managed?.plan ? managed : state.current)}
                                     ${
-                                        state.isVaultSupported !== false &&
-                                        state.vaultedEmails?.includes(normalizeEmail(state.current.email))
-                                            ? `
-                                                <span class="vault-pill" title="${escapeHtml(t("vaultInfo"))}">
-                                                    ${icon("key", "pill-icon")}
-                                                    <span>${escapeHtml(t("instantBadge"))}</span>
-                                                </span>
-                                            `
-                                            : ""
-                                    }
-                                    ${
                                         managed?.group
                                             ? `
                                                 <span class="group-pill" title="Group: ${escapeHtml(managed.group)}">
@@ -7095,6 +7377,7 @@
                                             : ""
                                     }
                                 </div>
+                                ${renderPlanChangeNotice(managed)}
                             `
                             : ""
                     }
@@ -7232,13 +7515,27 @@
         document.documentElement.lang =
             language();
 
-        const tab = ui.activeTab || "overview";
+        const tab = ui.activeTab === "accounts" ? "accounts" : "overview";
         const tabContent =
             tab === "accounts"
                 ? renderSaved()
-                : tab === "matrix"
-                    ? renderLinearMatrixTab()
-                    : renderLinearOverview();
+                : renderLinearOverview();
+
+        const offlineBannerHtml = state.networkOffline
+            ? `
+                <div class="offline-retry-banner" role="status">
+                    <span class="offline-retry-text">${escapeHtml(t("networkOfflineRetrying"))}</span>
+                    <button
+                        type="button"
+                        class="btn secondary-btn compact offline-retry-btn"
+                        data-action="refresh"
+                        ${isBusy() ? "disabled" : ""}
+                    >
+                        ${escapeHtml(t("retry"))}
+                    </button>
+                </div>
+            `
+            : "";
 
         app.innerHTML = `
             <div
@@ -7253,6 +7550,7 @@
                 <div class="content-shell lp-shell">
                     ${renderFeedback()}
                     ${renderLinearTopBar()}
+                    ${offlineBannerHtml}
                     ${tabContent}
                 </div>
 
@@ -7328,7 +7626,18 @@
     function updateMatrixListOnly() {
         const list = document.getElementById("matrix-account-list");
         if (list) {
-            list.innerHTML = renderMatrixCardsHtml();
+            list.innerHTML = ui.matrixViewMode === "history"
+                ? renderMatrixHistoryHtml()
+                : renderMatrixCardsHtml();
+        }
+    }
+
+    function updateMatrixModalBodyOnly() {
+        const body = document.getElementById("matrix-modal-body");
+        if (body) {
+            body.innerHTML = renderMatrixModalBodyInner();
+        } else {
+            render();
         }
     }
 
@@ -7489,6 +7798,9 @@
             autoSwitchTriggerBucket:
                 preferences.autoSwitchTriggerBucket || "any",
 
+            quotaAlertScope:
+                preferences.quotaAlertScope || "all",
+
             autoSwitchThresholdPercent:
                 typeof preferences.autoSwitchThresholdPercent === "number"
                     ? preferences.autoSwitchThresholdPercent
@@ -7525,6 +7837,7 @@
             allowDirectGoogleOAuth: false,
             addAccountMethod: "ask",
             autoSwitchTriggerBucket: "any",
+            quotaAlertScope: "all",
             autoSwitchThresholdPercent: 0,
             autoSwitchGroupPriority: "",
         };
@@ -7586,6 +7899,24 @@
 
                 persistUi();
                 updateSavedListOnly();
+                return;
+            }
+
+            if (
+                target instanceof HTMLInputElement &&
+                target.id === "matrix-from-date"
+            ) {
+                ui.matrixFromDate = target.value;
+                updateMatrixListOnly();
+                return;
+            }
+
+            if (
+                target instanceof HTMLInputElement &&
+                target.id === "matrix-to-date"
+            ) {
+                ui.matrixToDate = target.value;
+                updateMatrixListOnly();
                 return;
             }
 
@@ -7908,6 +8239,37 @@
                 return;
             }
 
+            if (action === "set-matrix-mode") {
+                const mode = target.dataset.mode;
+                if (mode === "live" || mode === "history") {
+                    ui.matrixViewMode = mode;
+                    updateMatrixModalBodyOnly();
+                }
+                return;
+            }
+
+            if (action === "set-matrix-history-days") {
+                const days = Number(target.dataset.days);
+                if (days === 7 || days === 14 || days === 30) {
+                    ui.matrixHistoryDays = days;
+                    ui.matrixFromDate = "";
+                    ui.matrixToDate = "";
+                    updateMatrixListOnly();
+                }
+                return;
+            }
+
+            if (action === "dismiss-plan-notice") {
+                const email = target.dataset.email || "";
+                if (email) {
+                    vscode.postMessage({
+                        type: "dismissPlanNotice",
+                        email,
+                    });
+                }
+                return;
+            }
+
             if (action === "clear-matrix-search") {
                 ui.matrixSearch = "";
                 const searchInput = document.getElementById("matrix-search");
@@ -7927,7 +8289,7 @@
             if (action === "set-matrix-sort") {
                 const sortType = target.dataset.sort || "quota";
                 ui.matrixSort = sortType;
-                const chips = document.querySelectorAll(".matrix-sort-chip");
+                const chips = document.querySelectorAll(".matrix-filter-row .matrix-sort-chip");
                 chips.forEach(chip => {
                     chip.classList.toggle("active", chip.dataset.sort === sortType);
                 });
@@ -8685,6 +9047,10 @@
 
             state =
                 message.state;
+
+            if (state && state.loading === false) {
+                ui.initialProbeDone = true;
+            }
 
             if (initialSavedLoading) {
                 const isCurrentLoaded = Boolean(state.current);
