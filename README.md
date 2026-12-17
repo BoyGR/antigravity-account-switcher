@@ -114,19 +114,19 @@ Customize settings via your editor's `settings.json`:
 
 ### From VSIX Package
 
-1. Download the latest `antigravity-account-switcher-2.1.4.vsix` from [GitHub Releases](https://github.com/BoyGR/antigravity-account-switcher/releases).
+1. Download the latest `antigravity-account-switcher-2.1.5.vsix` from [GitHub Releases](https://github.com/BoyGR/antigravity-account-switcher/releases).
 2. Install via editor:
    - **GUI**: In the Extensions view (`Ctrl+Shift+X`), click `...` at the top right and choose **Install from VSIX...**.
    - **CLI**:
      ```powershell
      # Visual Studio Code
-     code --install-extension antigravity-account-switcher-2.1.4.vsix
+     code --install-extension antigravity-account-switcher-2.1.5.vsix
 
      # Google Antigravity IDE
-     antigravity --install-extension antigravity-account-switcher-2.1.4.vsix
+     antigravity --install-extension antigravity-account-switcher-2.1.5.vsix
 
      # Cursor
-     cursor --install-extension antigravity-account-switcher-2.1.4.vsix
+     cursor --install-extension antigravity-account-switcher-2.1.5.vsix
      ```
 
 ---

@@ -26,7 +26,7 @@ function getDisplayName(
     const label = argument.label?.trim();
 
     if (label) {
-        return `${label} (${argument.email})`;
+        return `${argument.email} (${label})`;
     }
 
     return argument.email;
@@ -191,14 +191,26 @@ export function registerSwitchAccountCommand(
                     Logger.info(`Account switch verified. Syncing UI... (changed: ${result.changed}, swappedInstantly: ${result.swappedInstantly})`);
                     const syncResult = await syncAntigravityUi();
 
+                    let alreadyActiveInIde = false;
+                    if (result.requiresReload) {
+                        try {
+                            const liveAccount = await getAntigravityCurrentAccount();
+                            if (liveAccount?.email?.trim().toLowerCase() === targetEmail.toLowerCase()) {
+                                alreadyActiveInIde = true;
+                            }
+                        } catch {
+                            // Fall back to reload prompt
+                        }
+                    }
+
                     if (!result.changed) {
                         vscode.window.showInformationMessage(
-                            `${displayName} is already the active Antigravity account.`,
+                            `Antigravity Account Switcher: ${displayName} is already the active account.`,
                         );
-                    } else if (result.requiresReload) {
+                    } else if (result.requiresReload && !alreadyActiveInIde) {
                         const choice =
                             await vscode.window.showInformationMessage(
-                                `Antigravity switched to ${displayName}. Reload window now to activate the account?`,
+                                `Antigravity Account Switcher: Switched to ${displayName}. Reload window now to activate the account?`,
                                 "Reload Window",
                                 "Later",
                             );
@@ -208,9 +220,16 @@ export function registerSwitchAccountCommand(
                                 "workbench.action.reloadWindow",
                             );
                         }
-                    } else if (result.swappedInstantly) {
-                        vscode.window.showInformationMessage(
-                            `Antigravity switched to ${displayName} instantly (no browser login).`,
+                    } else if (result.swappedInstantly || alreadyActiveInIde) {
+                        void vscode.window.withProgress(
+                            {
+                                location: vscode.ProgressLocation.Notification,
+                                title: `Antigravity Account Switcher: Switched to ${displayName} instantly.`,
+                                cancellable: false,
+                            },
+                            async () => {
+                                await new Promise(resolve => setTimeout(resolve, 3500));
+                            },
                         );
                     } else if (syncResult.syncedOfficialPanel) {
                         vscode.window.showInformationMessage(

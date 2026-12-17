@@ -7509,7 +7509,36 @@
         `;
     }
 
+    let lastRenderedStateSig = "";
+
+    function getStateSignature(s) {
+        if (!s) {
+            return "";
+        }
+        try {
+            return JSON.stringify({
+                loading: Boolean(s.loading),
+                conn: s.connectionState || "",
+                err: s.error || "",
+                uErr: s.usageError || "",
+                netOff: Boolean(s.networkOffline),
+                cur: s.current ? [s.current.email, s.current.plan, s.current.displayName] : null,
+                accs: (s.accounts || []).map(a => [a.email, a.label, a.plan, a.planChangedFrom, a.planChangedTo, a.pinned, a.group]),
+                usage: s.usage ? (s.usage.buckets || []).map(b => [b.bucketId, b.remainingFraction, b.resetTime]) : null,
+                snaps: Object.keys(s.usageSnapshots || {}).map(k => [k, s.usageSnapshots[k]?.fetchedAt]),
+                ws: s.workspaceBinding ? [s.workspaceBinding.workspaceName, s.workspaceBinding.boundEmail] : null,
+            });
+        } catch {
+            return String(Date.now());
+        }
+    }
+
     function render() {
+        const prevAppScroll = app.querySelector(".lp-app")?.scrollTop || 0;
+        const prevShellScroll = app.querySelector(".content-shell")?.scrollTop || 0;
+        const prevSettingsScroll = app.querySelector(".settings-body")?.scrollTop || 0;
+        const prevMatrixScroll = app.querySelector(".matrix-modal-body")?.scrollTop || 0;
+
         applyTheme();
 
         document.documentElement.lang =
@@ -7593,6 +7622,17 @@
                 }
             );
         }
+
+        const nextApp = app.querySelector(".lp-app");
+        if (nextApp && prevAppScroll) nextApp.scrollTop = prevAppScroll;
+        const nextShell = app.querySelector(".content-shell");
+        if (nextShell && prevShellScroll) nextShell.scrollTop = prevShellScroll;
+        const nextSettings = app.querySelector(".settings-body");
+        if (nextSettings && prevSettingsScroll) nextSettings.scrollTop = prevSettingsScroll;
+        const nextMatrix = app.querySelector(".matrix-modal-body");
+        if (nextMatrix && prevMatrixScroll) nextMatrix.scrollTop = prevMatrixScroll;
+
+        lastRenderedStateSig = getStateSignature(state);
     }
     function updateSavedListOnly() {
         const list =
@@ -9045,6 +9085,9 @@
             const previousOperation =
                 operation;
 
+            const nextSig = getStateSignature(message.state);
+            const wasProbedBefore = ui.initialProbeDone;
+
             state =
                 message.state;
 
@@ -9134,6 +9177,18 @@
                     "success"
                 );
 
+                return;
+            }
+
+            if (
+                !previousOperation &&
+                wasProbedBefore &&
+                (nextSig === lastRenderedStateSig ||
+                    ui.settingsOpen ||
+                    ui.quotaMatrixOpen ||
+                    ui.addAccountStep ||
+                    ui.editingEmail)
+            ) {
                 return;
             }
 

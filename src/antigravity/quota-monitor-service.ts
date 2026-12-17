@@ -6,6 +6,7 @@ import {
     getAntigravityQuotaSummary,
 } from "./hub-auth-client";
 import { getManagedAccounts, saveCurrentAccountMetadata } from "./account-registry";
+import { attachDetectedImageQuota } from "./image-quota-detector";
 import {
     getAccountRemainingPercent,
     getManagedAccountUsageSnapshots,
@@ -107,7 +108,12 @@ export class QuotaMonitorService implements vscode.Disposable {
                 return null;
             }
 
-            const usage = await getAntigravityQuotaSummary(true);
+            const rawUsage = await getAntigravityQuotaSummary(true);
+            const usage = await attachDetectedImageQuota(
+                this.context,
+                current.email,
+                rawUsage,
+            );
 
             // Persist for managed accounts
             const managedAccounts = getManagedAccounts(this.context);

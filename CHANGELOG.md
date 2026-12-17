@@ -2,6 +2,19 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
+## [2.1.5] - 2026-12-17
+
+### Fixed & Improved
+- **Antigravity `lsVersion 2.41.1+` HTTP Hub & Realtime Quota Sync**:
+  - Added HTTP Language Server fallback in `hub-auth-client.ts` when `hub_<port>.json` reports `httpsPort: 0` and `httpPort === hubPort`, resolving `"No Antigravity HTTPS Language Server listener was found."` on newer Antigravity backends.
+  - Restored consistent **Image Generator** status display during background `QuotaMonitorService` refreshes by attaching `attachDetectedImageQuota(...)` on every background poll as well.
+- **Zero-Flicker Background Updates**:
+  - Added state-signature deduplication and scroll-position preservation in `assets/account-switcher.js` so background quota refreshes never blink or reset open modals/editors.
+- **Cleaner Switch Notification & Label Format**:
+  - Formatted switch notifications as `<email> (<label>)` (e.g. `boy.gira@gmail.com (Personal)`), skipped the reload prompt if the live IDE session already switched to the target account, and auto-dismissed instant-switch confirmations after a few seconds.
+
+---
+
 ## [2.1.4] - 2026-12-13
 
 ### Improved & Fixed
