@@ -181,6 +181,12 @@ export function registerSwitchAccountCommand(
                         },
                     );
 
+                    if (!result.verified && !result.changed && !result.swappedInstantly) {
+                        // User cancelled the IDE switch confirmation; nothing to report.
+                        Logger.info(`Account switch to ${targetEmail} was cancelled.`);
+                        return;
+                    }
+
                     if (!result.verified) {
                         Logger.error(`Account switch to ${targetEmail} could not be verified.`);
                         throw new Error(

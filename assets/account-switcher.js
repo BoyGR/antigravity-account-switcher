@@ -162,6 +162,9 @@
         addAccountRememberDefault:
             false,
 
+        accountLimitConfirmOpen:
+            false,
+
         signoutConfirmOpen:
             false,
 
@@ -169,6 +172,9 @@
             false,
 
         modelInfoPopover:
+            null,
+
+        choicePrompt:
             null,
 
         activeTab:
@@ -890,6 +896,15 @@
             planUpdatedHint:
                 "Plan updated: {from} → {to}. Re-capture if needed.",
 
+            accountLimitQuestion:
+                "More than 50 accounts saved",
+
+            accountLimitDescription:
+                "You currently have {count} saved accounts. Adding more than 50 accounts on a single device or IP can trigger Google's anti-abuse verification or account restrictions. Continue adding another account?",
+
+            continueAnyway:
+                "Continue Anyway",
+
             selectPlan:
                 "Select Plan",
 
@@ -1540,6 +1555,15 @@
             planUpdatedHint:
                 "Paket diperbarui: {from} → {to}. Tangkap ulang jika perlu.",
 
+            accountLimitQuestion:
+                "Lebih dari 50 akun tersimpan",
+
+            accountLimitDescription:
+                "Anda saat ini memiliki {count} akun tersimpan. Menambahkan lebih dari 50 akun pada satu perangkat atau IP dapat memicu verifikasi anti-abuse atau pembatasan dari Google. Tetap lanjutkan menambah akun?",
+
+            continueAnyway:
+                "Tetap Lanjutkan",
+
             accountPlan:
                 "Paket Akun",
 
@@ -1830,6 +1854,11 @@
             pin: `
                 <svg ${common}>
                     <path d="M9.8 2.6 13.4 6.2 11.7 7.9 10.6 7.4 7.7 10.3 8.2 11.6 6.8 13 4.9 11.1 2.4 13.6 4.9 11.1 3 9.2 4.4 7.8 5.7 8.3 8.6 5.4 8.1 4.3 9.8 2.6Z" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/>
+                </svg>
+            `,
+            pinFilled: `
+                <svg ${common}>
+                    <path d="M9.8 2.6 13.4 6.2 11.7 7.9 10.6 7.4 7.7 10.3 8.2 11.6 6.8 13 4.9 11.1 2.4 13.6 4.9 11.1 3 9.2 4.4 7.8 5.7 8.3 8.6 5.4 8.1 4.3 9.8 2.6Z" fill="currentColor" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/>
                 </svg>
             `,
 
@@ -2185,6 +2214,12 @@
                 return aIsActive ? -1 : 1;
             }
 
+            const aPinned = Boolean(a.pinned);
+            const bPinned = Boolean(b.pinned);
+            if (aPinned !== bPinned) {
+                return aPinned ? -1 : 1;
+            }
+
             const sortBy = ui.sortBy || "recent";
             if (sortBy === "quota") {
                 const aPercent = getAccountQuotaPercent(a);
@@ -2470,38 +2505,19 @@
                 class="label-editor"
                 data-editor-email="${escapeHtml(account.email)}"
             >
-                <div class="label-editor-input-row">
+                <div class="label-editor-field">
+                    <label class="label-editor-meta-title" for="edit-account-label-input">Label</label>
                     <input
+                        id="edit-account-label-input"
                         class="label-input"
                         type="text"
                         value="${escapeHtml(ui.editValue)}"
+                        placeholder="Custom account name..."
                         data-role="label-input"
                         data-email="${escapeHtml(account.email)}"
                         maxlength="80"
                         aria-label="${escapeHtml(t("editLabel"))}"
                     >
-
-                    <button
-                        type="button"
-                        class="icon-btn compact confirm"
-                        data-action="save-label"
-                        data-email="${escapeHtml(account.email)}"
-                        title="${escapeHtml(t("save"))}"
-                        aria-label="${escapeHtml(t("save"))}"
-                    >
-                        ${icon("check")}
-                    </button>
-
-                    <button
-                        type="button"
-                        class="icon-btn compact"
-                        data-action="cancel-label"
-                        data-email="${escapeHtml(account.email)}"
-                        title="${escapeHtml(t("cancel"))}"
-                        aria-label="${escapeHtml(t("cancel"))}"
-                    >
-                        ${icon("close")}
-                    </button>
                 </div>
 
                 <div class="label-editor-colors">
@@ -2596,6 +2612,77 @@
             </div>
         `;
     }
+    function renderEditAccountDialog() {
+        if (!ui.editingEmail) {
+            return "";
+        }
+
+        const account = findAccount(ui.editingEmail);
+        if (!account) {
+            return "";
+        }
+
+        return `
+            <div
+                class="dialog-backdrop"
+                data-action="cancel-label"
+            >
+                <section
+                    class="confirm-dialog edit-account-dialog"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="edit-account-dialog-title"
+                >
+                    <header class="confirm-dialog-header">
+                        <div
+                            class="switch-symbol"
+                            aria-hidden="true"
+                        >
+                            ${icon("edit")}
+                        </div>
+
+                        <div>
+                            <h2 id="edit-account-dialog-title">
+                                ${escapeHtml(t("editLabel") || "Edit Account")}
+                            </h2>
+
+                            <div class="confirm-account-name">
+                                ${escapeHtml(accountTitle(account))}
+                            </div>
+
+                            <div class="confirm-account-email">
+                                ${escapeHtml(account.email)}
+                            </div>
+                        </div>
+                    </header>
+
+                    <div class="edit-account-dialog-body">
+                        ${renderLabelEditor(account)}
+                    </div>
+
+                    <footer class="confirm-dialog-actions">
+                        <button
+                            type="button"
+                            class="btn"
+                            data-action="cancel-label"
+                        >
+                            ${escapeHtml(t("cancel"))}
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn primary-btn"
+                            data-action="save-label"
+                            data-email="${escapeHtml(account.email)}"
+                        >
+                            ${escapeHtml(t("save"))}
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        `;
+    }
+
     function safeProfilePictureUrl(
         value
     ) {
@@ -3835,56 +3922,46 @@
 
 
                         <div class="identity">
-                            ${
-                                managed && editing
-                                    ? `
-                                        <div class="current-label-editor">
-                                            ${renderLabelEditor(managed)}
-                                        </div>
-                                    `
-                                    : `
-                                        <div class="saved-title-row current-title-row">
-                                            <div
-                                                class="identity-name current-name"
-                                                title="${escapeHtml(
-                                                    (managed?.label && managed.label.trim() && managed.label.trim() !== displayName)
-                                                        ? `${managed.label.trim()} (${displayName})`
-                                                        : displayName
-                                                )}"
-                                            >
-                                                ${managed?.colorTag ? `<span class="color-tag-dot tag-${escapeHtml(managed.colorTag)}" title="${escapeHtml(managed.colorTag)}"></span>` : ""}${escapeHtml((managed?.label && managed.label.trim()) ? managed.label.trim() : displayName)}
-                                            </div>
+                            <div class="saved-title-row current-title-row">
+                                <div
+                                    class="identity-name current-name"
+                                    title="${escapeHtml(
+                                        (managed?.label && managed.label.trim() && managed.label.trim() !== displayName)
+                                            ? `${managed.label.trim()} (${displayName})`
+                                            : displayName
+                                    )}"
+                                >
+                                    ${managed?.colorTag ? `<span class="color-tag-dot tag-${escapeHtml(managed.colorTag)}" title="${escapeHtml(managed.colorTag)}"></span>` : ""}${escapeHtml((managed?.label && managed.label.trim()) ? managed.label.trim() : displayName)}
+                                </div>
 
-                                            <div class="saved-title-actions">
-                                                ${
-                                                    managed
-                                                        ? `
-                                                            <button
-                                                                type="button"
-                                                                class="edit-icon"
-                                                                data-action="edit-label"
-                                                                data-scope="current"
-                                                                data-email="${escapeHtml(managed.email)}"
-                                                                title="${escapeHtml(t("editLabel"))}"
-                                                                aria-label="${escapeHtml(t("editLabel"))}"
-                                                                ${isBusy() ? "disabled" : ""}
-                                                            >
-                                                                ${icon("edit")}
-                                                            </button>
-                                                        `
-                                                        : ""
-                                                }
-                                            </div>
-                                        </div>
+                                <div class="saved-title-actions">
+                                    ${
+                                        managed
+                                            ? `
+                                                <button
+                                                    type="button"
+                                                    class="edit-icon"
+                                                    data-action="edit-label"
+                                                    data-scope="current"
+                                                    data-email="${escapeHtml(managed.email)}"
+                                                    title="${escapeHtml(t("editLabel"))}"
+                                                    aria-label="${escapeHtml(t("editLabel"))}"
+                                                    ${isBusy() ? "disabled" : ""}
+                                                >
+                                                    ${icon("edit")}
+                                                </button>
+                                            `
+                                            : ""
+                                    }
+                                </div>
+                            </div>
 
-                                        <div
-                                            class="identity-email"
-                                            title="${escapeHtml(state.current.email)}"
-                                        >
-                                            ${escapeHtml(state.current.email)}
-                                        </div>
-                                    `
-                            }
+                            <div
+                                class="identity-email"
+                                title="${escapeHtml(state.current.email)}"
+                            >
+                                ${escapeHtml(state.current.email)}
+                            </div>
                         </div>
                     </div>
 
@@ -4151,8 +4228,8 @@
                                         </div>
                                     `
                                     : `
-                                        <div class="saved-quota-reset saved-extra-reset is-unknown">
-                                            Unknown
+                                        <div class="saved-quota-reset saved-extra-reset is-available">
+                                            Available
                                         </div>
                                     `
                         }
@@ -4302,7 +4379,7 @@
             ? `
                 <div class="saved-usage-summary">
                     ${renderSavedFamilyUsage("Gemini", gemini, geminiModels, "gemini")}
-                    ${renderSavedFamilyUsage("Claude + GPT", claudeGpt, claudeGptModels, "claude-gpt")}
+                    ${renderSavedFamilyUsage("Claude", claudeGpt, claudeGptModels, "claude-gpt")}
                 </div>
             `
             : "";
@@ -4396,7 +4473,7 @@
 
         return `
             <article
-                class="account-row saved-account-row ${isActive ? "active" : ""}"
+                class="account-row saved-account-row ${isActive ? "active" : ""} ${account.pinned ? "pinned" : ""}"
                 data-email="${escapeHtml(account.email)}"
                 ${isActive ? 'aria-current="true"' : ""}
             >
@@ -4457,100 +4534,99 @@
                     }
                 </div>
                 <div class="identity saved-account-identity">
-                    ${
-                        editing
-                            ? renderLabelEditor(account)
-                            : `
-                                <div class="saved-title-row">
-                                    <div
-                                        class="identity-name saved-label"
-                                        title="${escapeHtml(accountTitle(account))}"
-                                    >
-                                        ${account.colorTag ? `<span class="color-tag-dot tag-${escapeHtml(account.colorTag)}" title="${escapeHtml(account.colorTag)}"></span>` : ""}${escapeHtml(accountTitle(account))}
-                                    </div>
+                    <div class="saved-title-row">
+                        <div
+                            class="identity-name saved-label"
+                            title="${escapeHtml(accountTitle(account))}"
+                        >
+                            ${account.colorTag ? `<span class="color-tag-dot tag-${escapeHtml(account.colorTag)}" title="${escapeHtml(account.colorTag)}"></span>` : ""}${escapeHtml(accountTitle(account))}
+                        </div>
 
-                                    <div class="saved-title-actions">
+                        <div class="saved-title-actions">
 
-                                        <button
-                                            type="button"
-                                            class="edit-icon pin-icon-btn ${account.pinned ? "is-pinned" : ""}"
-                                            data-action="toggle-pin"
-                                            data-email="${escapeHtml(account.email)}"
-                                            title="${escapeHtml(account.pinned ? "Unpin account" : "Pin favorite account")}"
-                                            aria-label="${escapeHtml(account.pinned ? "Unpin account" : "Pin favorite account")}"
-                                            ${isBusy() ? "disabled" : ""}
-                                        >
-                                            ${icon("pin")}
-                                        </button>
+                            <button
+                                type="button"
+                                class="edit-icon pin-icon-btn ${account.pinned ? "is-pinned" : ""}"
+                                data-action="toggle-pin"
+                                data-email="${escapeHtml(account.email)}"
+                                title="${escapeHtml(account.pinned ? "Unpin account" : "Pin favorite account")}"
+                                aria-label="${escapeHtml(account.pinned ? "Unpin account" : "Pin favorite account")}"
+                                ${isBusy() ? "disabled" : ""}
+                            >
+                                ${icon(account.pinned ? "pinFilled" : "pin")}
+                            </button>
 
-                                        <button
-                                            type="button"
-                                            class="edit-icon"
-                                            data-action="edit-label"
-                                            data-scope="saved"
-                                            data-email="${escapeHtml(account.email)}"
-                                            title="${escapeHtml(t("editLabel"))}"
-                                            aria-label="${escapeHtml(t("editLabel"))}"
-                                            ${isBusy() ? "disabled" : ""}
-                                        >
-                                            ${icon("edit")}
-                                        </button>
+                            <button
+                                type="button"
+                                class="edit-icon"
+                                data-action="edit-label"
+                                data-scope="saved"
+                                data-email="${escapeHtml(account.email)}"
+                                title="${escapeHtml(t("editLabel"))}"
+                                aria-label="${escapeHtml(t("editLabel"))}"
+                                ${isBusy() ? "disabled" : ""}
+                            >
+                                ${icon("edit")}
+                            </button>
 
-                                        <button
-                                            type="button"
-                                            class="icon-btn compact delete-account-btn"
-                                            data-action="remove-account"
-                                            data-email="${escapeHtml(account.email)}"
-                                            title="${escapeHtml(isActive ? "Sign out & remove account" : t("removeSavedAccount"))}"
-                                            aria-label="${escapeHtml(isActive ? "Sign out & remove account" : t("removeSavedAccount"))}"
-                                            ${isBusy() ? "disabled" : ""}
-                                        >
-                                            ${icon("trash")}
-                                        </button>
-                                    </div>
-                                    ${renderPlanChangeNotice(account)}
-                                </div>
+                            <button
+                                type="button"
+                                class="icon-btn compact delete-account-btn"
+                                data-action="remove-account"
+                                data-email="${escapeHtml(account.email)}"
+                                title="${escapeHtml(isActive ? "Sign out & remove account" : t("removeSavedAccount"))}"
+                                aria-label="${escapeHtml(isActive ? "Sign out & remove account" : t("removeSavedAccount"))}"
+                                ${isBusy() ? "disabled" : ""}
+                            >
+                                ${icon("trash")}
+                            </button>
+                        </div>
+                    </div>
 
-                                <div class="saved-meta-row">
-                                    <div
-                                        class="identity-email"
-                                        title="${escapeHtml(account.email)}"
-                                    >
-                                        ${escapeHtml(account.email)}
-                                    </div>
+                    <div class="saved-meta-row">
+                        <div
+                            class="identity-email"
+                            title="${escapeHtml(account.email)}"
+                        >
+                            ${escapeHtml(account.email)}
+                        </div>
 
-                                    <div class="saved-badges-row">
-                                        ${renderPlanBadge(account)}
-                                        ${
-                                            isActive && isGoogleVerificationRequired(state.usageError)
-                                                ? `
-                                                    <span class="verification-badge-pill" title="${escapeHtml(t("verificationRequiredSubtitle"))}">
-                                                        ${icon("warning", "pill-icon")}
-                                                        <span>${escapeHtml(t("needsVerification"))}</span>
-                                                    </span>
-                                                `
-                                                : ""
-                                        }
+                        <div class="saved-badges-row">
+                            ${renderPlanBadge(account)}
+                            ${
+                                account.pinned
+                                    ? `
+                                        <span class="pinned-badge-pill" title="Pinned favorite account">
+                                            ${icon("pinFilled", "pill-icon")}
+                                            <span>Pinned</span>
+                                        </span>
+                                    `
+                                    : ""
+                            }
+                            ${
+                                isActive && isGoogleVerificationRequired(state.usageError)
+                                    ? `
+                                        <span class="verification-badge-pill" title="${escapeHtml(t("verificationRequiredSubtitle"))}">
+                                            ${icon("warning", "pill-icon")}
+                                            <span>${escapeHtml(t("needsVerification"))}</span>
+                                        </span>
+                                    `
+                                    : ""
+                            }
 
-                                        ${
-                                            account.group
-                                                ? `
-                                                    <span class="group-pill" title="Group: ${escapeHtml(account.group)}">
-                                                        ${icon("tag", "pill-icon")}
-                                                        <span>${escapeHtml(account.group)}</span>
-                                                    </span>
-                                                `
-                                                : ""
-                                        }
-                                    </div>
-                                    ${renderPlanChangeNotice(account)}
-                                </div>
-
-
-                            `
-                    }
-
-
+                            ${
+                                account.group
+                                    ? `
+                                        <span class="group-pill" title="Group: ${escapeHtml(account.group)}">
+                                            ${icon("tag", "pill-icon")}
+                                            <span>${escapeHtml(account.group)}</span>
+                                        </span>
+                                    `
+                                    : ""
+                            }
+                        </div>
+                        ${renderPlanChangeNotice(account)}
+                    </div>
                 </div>
 
                 <div class="saved-account-quota-area">
@@ -4978,6 +5054,74 @@
         `;
     }
 
+    function startAddAccountFlow() {
+        const method = state.preferences?.addAccountMethod || "ask";
+        if (method === "local") {
+            setOperation({ type: "save" });
+            vscode.postMessage({ type: "saveCurrent" });
+            render();
+            return;
+        }
+        if (method === "oauth") {
+            ui.addAccountStep = "tos";
+            render();
+            return;
+        }
+        ui.addAccountRememberDefault = false;
+        ui.addAccountStep = "intro";
+        render();
+    }
+
+    function renderAccountLimitDialog() {
+        if (!ui.accountLimitConfirmOpen) {
+            return "";
+        }
+
+        const count = (state.accounts || []).length;
+        const desc = t("accountLimitDescription").replace("{count}", String(count));
+
+        return `
+            <div class="modal-backdrop" data-action="cancel-account-limit">
+                <section
+                    class="confirm-dialog"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="account-limit-dialog-title"
+                    aria-describedby="account-limit-dialog-description"
+                >
+                    <header class="confirm-dialog-header">
+                        <div class="danger-symbol" aria-hidden="true">!</div>
+                        <div>
+                            <h2 id="account-limit-dialog-title">
+                                ${escapeHtml(t("accountLimitQuestion"))}
+                            </h2>
+                            <p id="account-limit-dialog-description" class="confirm-dialog-description">
+                                ${escapeHtml(desc)}
+                            </p>
+                        </div>
+                    </header>
+
+                    <footer class="confirm-dialog-actions">
+                        <button
+                            type="button"
+                            class="btn"
+                            data-action="cancel-account-limit"
+                        >
+                            ${escapeHtml(t("cancel"))}
+                        </button>
+                        <button
+                            type="button"
+                            class="btn primary-btn"
+                            data-action="confirm-account-limit"
+                        >
+                            ${escapeHtml(t("continueAnyway"))}
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        `;
+    }
+
     function renderRuntimeModal() {
         if (!ui.runtimeModalOpen) {
             return "";
@@ -5337,7 +5481,7 @@
 
                 for (const eg of extraGroups) {
                     const gName = eg?.displayName || "";
-                    const shortGroup = /claude|gpt/i.test(gName) ? "Claude + GPT" : gName;
+                    const shortGroup = /claude|gpt/i.test(gName) ? "Claude" : gName;
                     const gBuckets = Array.isArray(eg?.buckets) ? eg.buckets : [];
                     for (const b of gBuckets) {
                         if (typeof b.remainingFraction === "number" && !b.disabled) {
@@ -6087,7 +6231,7 @@
                                 <select data-setting="quotaAlertScope">
                                     <option value="all" ${(!draft.quotaAlertScope || draft.quotaAlertScope === "all") ? "selected" : ""}>All models (Gemini + Claude/GPT)</option>
                                     <option value="gemini" ${draft.quotaAlertScope === "gemini" ? "selected" : ""}>Gemini only (ignore Claude/GPT alerts)</option>
-                                    <option value="claude-gpt" ${draft.quotaAlertScope === "claude-gpt" ? "selected" : ""}>Claude + GPT only</option>
+                                    <option value="claude-gpt" ${draft.quotaAlertScope === "claude-gpt" ? "selected" : ""}>Claude only</option>
                                 </select>
                             </label>
 
@@ -6097,7 +6241,7 @@
                                     <option value="any" ${(!draft.autoSwitchTriggerBucket || draft.autoSwitchTriggerBucket === "any") ? "selected" : ""}>Any primary quota</option>
                                     <option value="gemini-5h" ${draft.autoSwitchTriggerBucket === "gemini-5h" ? "selected" : ""}>Gemini 5-hour only</option>
                                     <option value="gemini-weekly" ${draft.autoSwitchTriggerBucket === "gemini-weekly" ? "selected" : ""}>Gemini Weekly only</option>
-                                    <option value="claude-gpt" ${draft.autoSwitchTriggerBucket === "claude-gpt" ? "selected" : ""}>Claude + GPT only</option>
+                                    <option value="claude-gpt" ${draft.autoSwitchTriggerBucket === "claude-gpt" ? "selected" : ""}>Claude only</option>
                                 </select>
                             </label>
 
@@ -6973,16 +7117,113 @@
             </div>
         `;
     }
+    function resolveChoicePrompt(choiceId) {
+        const current = ui.choicePrompt;
+        if (!current) {
+            return;
+        }
+        ui.choicePrompt = null;
+        render();
+        vscode.postMessage({
+            type: "choiceResult",
+            requestId: current.requestId,
+            choiceId,
+        });
+    }
+
+    function renderChoiceDialog() {
+        const prompt = ui.choicePrompt;
+        if (!prompt) {
+            return "";
+        }
+
+        const actionsHtml = (prompt.actions || [])
+            .map(action => `
+                <button
+                    type="button"
+                    class="btn ${action.primary ? "primary-btn" : ""}"
+                    data-action="pick-choice"
+                    data-choice-id="${escapeHtml(action.id)}"
+                >
+                    ${escapeHtml(action.label)}
+                </button>
+            `)
+            .join("");
+
+        return `
+            <div
+                class="dialog-backdrop"
+                data-action="cancel-choice"
+            >
+                <section
+                    class="confirm-dialog choice-dialog"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="choice-dialog-title"
+                    aria-describedby="choice-dialog-description"
+                >
+                    <header class="confirm-dialog-header">
+                        <div
+                            class="switch-symbol"
+                            aria-hidden="true"
+                        >
+                            i
+                        </div>
+
+                        <div>
+                            <h2 id="choice-dialog-title">
+                                ${escapeHtml(prompt.title)}
+                            </h2>
+
+                            ${
+                                prompt.subject
+                                    ? `
+                                        <div class="confirm-account-email">
+                                            ${escapeHtml(prompt.subject)}
+                                        </div>
+                                    `
+                                    : ""
+                            }
+                        </div>
+                    </header>
+
+                    <p
+                        id="choice-dialog-description"
+                        class="confirm-description"
+                    >
+                        ${escapeHtml(prompt.message)}
+                    </p>
+
+                    ${
+                        prompt.hint
+                            ? `
+                                <p class="confirm-description choice-dialog-hint">
+                                    ${escapeHtml(prompt.hint)}
+                                </p>
+                            `
+                            : ""
+                    }
+
+                    <footer class="confirm-dialog-actions choice-dialog-actions">
+                        ${actionsHtml}
+                    </footer>
+                </section>
+            </div>
+        `;
+    }
+
     function renderPlanChangeNotice(account) {
         if (!account?.planChangedFrom || !account?.planChangedTo) {
             return "";
         }
-        const msg = t("planUpdatedHint")
+        const strip = v => String(v).replace(/^Google AI\s+/i, "");
+        const fullMsg = t("planUpdatedHint")
             .replace("{from}", account.planChangedFrom)
             .replace("{to}", account.planChangedTo);
+        const shortMsg = `${strip(account.planChangedFrom)} → ${strip(account.planChangedTo)}`;
         return `
-            <div class="plan-change-notice" role="status">
-                <span class="plan-change-text">${escapeHtml(msg)}</span>
+            <div class="plan-change-notice" role="status" title="${escapeHtml(fullMsg)}">
+                <span class="plan-change-text">${escapeHtml(shortMsg)}</span>
                 <button
                     type="button"
                     class="plan-change-dismiss"
@@ -7136,9 +7377,7 @@
                         ${
                             resetText
                                 ? `<span class="lp-inline-val tone-warn" data-reset-at="${escapeHtml(b.resetTime || "")}" data-reset-prefix="" data-reset-done-text="Available">${escapeHtml(resetText)}</span>`
-                                : isKnownAvailable
-                                    ? `<span class="lp-inline-val is-available">Available</span>`
-                                    : `<span class="lp-inline-val is-unknown">Unknown</span>`
+                                : `<span class="lp-inline-val is-available">Available</span>`
                         }
                     </div>
                 `;
@@ -7292,7 +7531,7 @@
 
                 <!-- Identity Block -->
                 <div class="lp-section lp-identity-section">
-                    <div class="lp-identity-top ${managed && editing ? "is-editing" : ""}">
+                    <div class="lp-identity-top">
                         ${renderAvatar(
                             displayName,
                             state.current.email,
@@ -7300,38 +7539,32 @@
                             managed?.colorTag ? `lp-avatar tag-${escapeHtml(managed.colorTag)}` : "lp-avatar"
                         )}
                         <div class="lp-identity-meta">
-                            ${
-                                managed && editing
-                                    ? `<div class="current-label-editor">${renderLabelEditor(managed)}</div>`
-                                    : `
-                                        <div class="lp-name-row">
-                                            <span class="lp-name" title="${escapeHtml(displayName)}">
-                                                ${managed?.colorTag ? `<span class="color-tag-dot tag-${escapeHtml(managed.colorTag)}"></span>` : ""}${escapeHtml((managed?.label && managed.label.trim()) ? managed.label.trim() : displayName)}
-                                            </span>
-                                            ${
-                                                managed
-                                                    ? `
-                                                        <button
-                                                            type="button"
-                                                            class="edit-icon"
-                                                            data-action="edit-label"
-                                                            data-scope="current"
-                                                            data-email="${escapeHtml(managed.email)}"
-                                                            title="${escapeHtml(t("editLabel"))}"
-                                                            ${isBusy() ? "disabled" : ""}
-                                                        >
-                                                            ${icon("edit")}
-                                                        </button>
-                                                    `
-                                                    : ""
-                                            }
-                                        </div>
-                                        <div class="lp-email" title="${escapeHtml(state.current.email)}">${escapeHtml(state.current.email)}</div>
-                                    `
-                            }
+                            <div class="lp-name-row">
+                                <span class="lp-name" title="${escapeHtml(displayName)}">
+                                    ${managed?.colorTag ? `<span class="color-tag-dot tag-${escapeHtml(managed.colorTag)}"></span>` : ""}${escapeHtml((managed?.label && managed.label.trim()) ? managed.label.trim() : displayName)}
+                                </span>
+                                ${
+                                    managed
+                                        ? `
+                                            <button
+                                                type="button"
+                                                class="edit-icon"
+                                                data-action="edit-label"
+                                                data-scope="current"
+                                                data-email="${escapeHtml(managed.email)}"
+                                                title="${escapeHtml(t("editLabel"))}"
+                                                ${isBusy() ? "disabled" : ""}
+                                            >
+                                                ${icon("edit")}
+                                            </button>
+                                        `
+                                        : ""
+                                }
+                            </div>
+                            <div class="lp-email" title="${escapeHtml(state.current.email)}">${escapeHtml(state.current.email)}</div>
                         </div>
                         ${
-                            totalAccounts > 1 && !(managed && editing)
+                            totalAccounts > 1
                                 ? `
                                     <button
                                         type="button"
@@ -7403,7 +7636,7 @@
                             `
                             : `
                                 ${renderLinearFamilyBlock("Gemini", gemini, geminiModels, "gemini")}
-                                ${renderLinearFamilyBlock("Claude + GPT", claudeGpt, claudeGptModels, "claudeGpt")}
+                                ${renderLinearFamilyBlock("Claude", claudeGpt, claudeGptModels, "claudeGpt")}
                                 ${extraGroups.map((g, idx) => renderLinearFamilyBlock(g.displayName || "Other", g, [], `extra-${idx}`)).join("")}
                             `
                     }
@@ -7594,6 +7827,9 @@
             ${renderReauthDialog()}
             ${renderModelInfoPopover()}
             ${renderSwitchDialog()}
+            ${renderEditAccountDialog()}
+            ${renderChoiceDialog()}
+            ${renderAccountLimitDialog()}
             ${renderRuntimeModal()}
             ${renderQuotaMatrixModal()}
         `;
@@ -8456,6 +8692,10 @@
                 action ===
                     "cancel-label"
             ) {
+                if (target.classList.contains("dialog-backdrop") && rawTarget !== target) {
+                    return;
+                }
+
                 cancelLabelEdit();
                 return;
             }
@@ -8607,6 +8847,27 @@
                     render();
                 }
 
+                return;
+            }
+
+            if (
+                action ===
+                    "cancel-choice"
+            ) {
+                if (target.classList.contains("dialog-backdrop") && rawTarget !== target) {
+                    return;
+                }
+
+                resolveChoicePrompt(undefined);
+                return;
+            }
+
+            if (
+                action ===
+                    "pick-choice"
+            ) {
+                const choiceId = target.getAttribute("data-choice-id") || undefined;
+                resolveChoicePrompt(choiceId);
                 return;
             }
 
@@ -8813,21 +9074,24 @@
             }
 
             if (action === "add") {
-                const method = state.preferences?.addAccountMethod || "ask";
-                if (method === "local") {
-                    setOperation({ type: "save" });
-                    vscode.postMessage({ type: "saveCurrent" });
+                if ((state.accounts || []).length >= 50) {
+                    ui.accountLimitConfirmOpen = true;
                     render();
                     return;
                 }
-                if (method === "oauth") {
-                    ui.addAccountStep = "tos";
-                    render();
-                    return;
-                }
-                ui.addAccountRememberDefault = false;
-                ui.addAccountStep = "intro";
+                startAddAccountFlow();
+                return;
+            }
+
+            if (action === "cancel-account-limit") {
+                ui.accountLimitConfirmOpen = false;
                 render();
+                return;
+            }
+
+            if (action === "confirm-account-limit") {
+                ui.accountLimitConfirmOpen = false;
+                startAddAccountFlow();
                 return;
             }
 
@@ -8908,6 +9172,17 @@
                 event.key ===
                     "Escape"
             ) {
+                if (ui.choicePrompt) {
+                    resolveChoicePrompt(undefined);
+                    return;
+                }
+
+                if (ui.accountLimitConfirmOpen) {
+                    ui.accountLimitConfirmOpen = false;
+                    render();
+                    return;
+                }
+
                 if (ui.quotaMatrixOpen) {
                     ui.quotaMatrixOpen = false;
                     render();
@@ -9072,6 +9347,26 @@
 
             if (message.type === "dismissSwitchPrompt") {
                 dismissSwitchPrompt();
+                return;
+            }
+
+            if (message.type === "showChoice") {
+                if (ui.choicePrompt) {
+                    vscode.postMessage({
+                        type: "choiceResult",
+                        requestId: ui.choicePrompt.requestId,
+                        choiceId: undefined,
+                    });
+                }
+                ui.choicePrompt = {
+                    requestId: message.requestId,
+                    title: message.title || "",
+                    subject: message.subject || "",
+                    message: message.message || "",
+                    hint: message.hint || "",
+                    actions: Array.isArray(message.actions) ? message.actions : [],
+                };
+                render();
                 return;
             }
 

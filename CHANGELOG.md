@@ -2,6 +2,33 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
+## [2.1.6] - 2026-12-19
+
+### Fixed & Added
+- **Unified Credential Store Support (`gemini:antigravity-unified`)**:
+  - Updated `TokenVaultService` to read and write both `gemini:antigravity-unified` (used by newer Antigravity v1.6+ builds) and legacy `gemini:antigravity`, setting `unified: true` on the unified entry so account switches actually take effect after reload.
+  - Recognized `id_token_email` when identifying credentials and rejected mismatched/unidentifiable blobs on Windows to prevent cross-account vault contamination.
+- **In-Panel Re-Login & Copy Link Modal**:
+  - Added `src/antigravity/ui-prompt.ts` and an in-webview choice modal so switching to an account that needs re-login never launches the browser unexpectedly. Users get a concise message with **Cancel**, **Copy Link** (for pasting into any browser/profile), and **Open Browser**.
+- **Accurate Google AI Plus Plan Detection & Compact Notice**:
+  - Prioritized `userTier.id` (e.g. `g1-plus-tier`) over `planStatus.planInfo.planName` (`Pro`) in `hub-auth-client.ts`, fixing **Google AI Plus** accounts displayed as **Pro**.
+  - Removed the duplicate plan-change notice on account cards and shortened it to a single-line `Pro → Plus` pill with the full message in a tooltip so narrow Activity Bar widths stay tidy.
+- **Signed-Out State & `HasAuthToken` Compatibility**:
+  - Treated empty Proto3 JSON `{}` responses from `HasAuthToken` as `false` instead of throwing an error, cleanly clearing stale session state and using `signInToAntigravity()` when signed out.
+- **Pinned Accounts, Edit Modal & Cleaner Quota Labels**:
+  - Sorted pinned accounts immediately below the active account regardless of sort mode, added a filled amber pin icon, **Pinned** badge pill, and subtle border highlight.
+  - Converted account editing from an inline form into a dedicated **Edit Account** modal matching the other panel dialogs.
+  - Renamed `Claude + GPT` labels to `Claude` and defaulted **Image Generator** status to `Available` when no reset countdown is active.
+- **Quieter Quota Alerts & Faster External Switch Sync**:
+  - Only cleared `QuotaMonitorService` deduplication cache on manual refreshes (not background focus/poll refreshes) and dropped the redundant `"Antigravity Account Switcher · "` prefix from quota alert toasts.
+  - Added configurable `boygr.antigravityAccountSwitcher.activeAccountPollSeconds` (default `30`, `0` to disable), invalidated cached backend sessions on refresh/switch, and properly cleaned up polling and retry timers on view dispose.
+- **Accurate Switch Status & Cancel Handling**:
+  - Stopped reporting VS Code hub switches as instant when live verification did not pick up the new account (prompting reload instead) and treated cancelling the Antigravity IDE switch confirmation as a quiet cancel.
+- **Custom >50 Accounts Warning Modal**:
+  - Added a custom in-webview confirmation modal (matching Quota Matrix and Settings styling, EN & ID) when adding an account beyond 50 saved accounts, warning about Google's anti-abuse verification heuristics before proceeding.
+
+---
+
 ## [2.1.5] - 2026-12-17
 
 ### Fixed & Improved

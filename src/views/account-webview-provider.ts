@@ -29,9 +29,11 @@ import {
     AntigravityQuotaSummarySnapshot,
     getAntigravityCurrentAccount,
     getAntigravityQuotaSummary,
+    invalidateBackendSessionCache,
     signOutFromAntigravity,
 } from "../antigravity/hub-auth-client";
 import { attachDetectedImageQuota } from "../antigravity/image-quota-detector";
+import { ChoiceRequest, registerChoiceAsker } from "../antigravity/ui-prompt";
 import { BucketBurnRate, recordAndComputeBurnRates } from "../antigravity/burn-rate-service";
 import {
     clearWorkspaceBindingsForEmail,
@@ -174,6 +176,7 @@ type WebviewMessage =
     | { type: "restartBackend" }
     | { type: "exportQuotaAnalytics" }
     | { type: "clearTokenVault" }
+    | { type: "choiceResult"; requestId: string; choiceId?: string }
     | {
           type: "togglePin";
           email: string;
@@ -457,11 +460,46 @@ export class AntigravityAccountWebviewProvider
         this.quotaMonitor = undefined;
     }
 
+    private readonly pendingChoices = new Map<string, (id?: string) => void>();
+
+    private async askChoice(request: ChoiceRequest): Promise<string | undefined | null> {
+        if (!this.view) {
+            await Promise.resolve(vscode.commands.executeCommand(`${VIEW_ID}.focus`)).catch(() => undefined);
+            for (let i = 0; i < 20 && !this.view; i += 1) {
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+        }
+        const view = this.view;
+        if (!view) {
+            return null;
+        }
+        view.show?.(true);
+
+        const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        return new Promise<string | undefined>(resolve => {
+            const finish = (id?: string): void => {
+                clearTimeout(timer);
+                this.pendingChoices.delete(requestId);
+                resolve(id);
+            };
+            const timer = setTimeout(() => finish(undefined), 5 * 60_000);
+            this.pendingChoices.set(requestId, finish);
+            void Promise.resolve(view.webview.postMessage({ type: "showChoice", requestId, ...request }))
+                .then(ok => {
+                    if (!ok) {
+                        finish(undefined);
+                    }
+                });
+        });
+    }
+
     resolveWebviewView(
         webviewView: vscode.WebviewView,
     ): void {
         this.view =
             webviewView;
+
+        registerChoiceAsker(request => this.askChoice(request));
 
         const { webview } =
             webviewView;
@@ -525,8 +563,37 @@ export class AntigravityAccountWebviewProvider
                         undefined;
 
                     this.cancelRetry();
+                    for (const finish of [...this.pendingChoices.values()]) {
+                        finish(undefined);
+                    }
+                    registerChoiceAsker(undefined);
+                    if (pollTimer) {
+                        clearInterval(pollTimer);
+                    }
+                    if (this.staleRetryTimer) {
+                        clearTimeout(this.staleRetryTimer);
+                        this.staleRetryTimer = undefined;
+                    }
                 },
             );
+
+        // Poll periodically so account changes made outside this extension
+        // (e.g. via Antigravity itself) are reflected without manual refresh.
+        const pollSeconds = vscode.workspace
+            .getConfiguration("boygr.antigravityAccountSwitcher")
+            .get<number>("activeAccountPollSeconds", 30);
+        const pollTimer = pollSeconds > 0
+            ? setInterval(() => {
+                if (webviewView.visible && vscode.window.state.focused && !this.isProbing) {
+                    void this.refresh(true);
+                }
+            }, Math.max(10, pollSeconds) * 1000)
+            : undefined;
+        const pollSubscription = new vscode.Disposable(() => {
+            if (pollTimer) {
+                clearInterval(pollTimer);
+            }
+        });
 
         let lastWindowFocusRefreshAt = 0;
         const windowStateSubscription =
@@ -535,7 +602,7 @@ export class AntigravityAccountWebviewProvider
                     if (
                         state.focused &&
                         webviewView.visible &&
-                        Date.now() - lastWindowFocusRefreshAt > 20000
+                        Date.now() - lastWindowFocusRefreshAt > 3000
                     ) {
                         lastWindowFocusRefreshAt = Date.now();
                         void this.refresh(true);
@@ -547,6 +614,7 @@ export class AntigravityAccountWebviewProvider
             messageSubscription,
             visibilitySubscription,
             windowStateSubscription,
+            pollSubscription,
             disposeSubscription,
         );
     }
@@ -585,7 +653,11 @@ export class AntigravityAccountWebviewProvider
 
     async refresh(background = false): Promise<void> {
         this.resetRetry();
-        this.quotaMonitor?.clearDeduplicationCache();
+        if (!background) {
+            this.quotaMonitor?.clearDeduplicationCache();
+        }
+        // The backend may have been restarted by an external account switch.
+        invalidateBackendSessionCache();
         this.isProbing = true;
 
         if (!background) {
@@ -604,6 +676,9 @@ export class AntigravityAccountWebviewProvider
             await this.postState(false);
         }
     }
+
+    private staleRetries = 0;
+    private staleRetryTimer?: ReturnType<typeof setTimeout>;
 
     private async loadAndPostState(
         keepLoadingOnFailure = false,
@@ -655,18 +730,46 @@ export class AntigravityAccountWebviewProvider
             current =
                 await getAntigravityCurrentAccount();
 
+            this.staleRetries = 0;
             error =
                 undefined;
         } catch (accountError) {
             if (isNetworkError(accountError)) {
                 networkOffline = true;
             }
-            error =
-                formatFriendlyErrorMessage(accountError);
+            const rawAccountErr =
+                accountError instanceof Error ? accountError.message : String(accountError);
+            const isExplicitSignedOut =
+                rawAccountErr.includes("does not currently have valid authentication") ||
+                rawAccountErr.includes("returned no userStatus") ||
+                rawAccountErr.includes("returned no account email");
 
-            // Retain existing active account if already known rather than resetting to disconnected
-            if (this.snapshot.current) {
-                current = this.snapshot.current;
+            if (isExplicitSignedOut) {
+                // Backend is alive and explicitly reports no signed-in account.
+                this.snapshot.current = undefined;
+                this.staleRetries = 0;
+                error = undefined;
+            } else {
+                error =
+                    formatFriendlyErrorMessage(accountError);
+
+                // Retain existing active account if already known rather than resetting to disconnected
+                if (this.snapshot.current) {
+                    current = this.snapshot.current;
+                    // Backend may be restarting after an account switch; re-check soon.
+                    if (this.staleRetries < 3) {
+                        this.staleRetries += 1;
+                        if (this.staleRetryTimer) {
+                            clearTimeout(this.staleRetryTimer);
+                        }
+                        this.staleRetryTimer = setTimeout(() => {
+                            this.staleRetryTimer = undefined;
+                            if (this.view?.visible) {
+                                void this.refresh(true);
+                            }
+                        }, 4000);
+                    }
+                }
             }
         }
 
@@ -1229,6 +1332,10 @@ export class AntigravityAccountWebviewProvider
                 );
 
                 await this.refreshLocalAccounts();
+                return;
+
+            case "choiceResult":
+                this.pendingChoices.get(message.requestId)?.(message.choiceId);
                 return;
 
             case "clearTokenVault":

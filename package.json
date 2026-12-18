@@ -2,7 +2,7 @@
     "name": "antigravity-account-switcher",
     "displayName": "Antigravity Account Switcher",
     "description": "Manage and switch Google accounts used by Google Antigravity across Visual Studio Code, Google Antigravity IDE, Cursor, and other VS Code-compatible editors through Antigravity's existing authentication flow.",
-    "version": "2.1.5",
+    "version": "2.1.6",
     "publisher": "boygr",
     "author": {
         "name": "Boy Gilang Ramadhan",
@@ -307,6 +307,12 @@
                     "type": "boolean",
                     "default": true,
                     "description": "Automatically synchronize Antigravity's official sidebar after switching accounts or modifying authentication."
+                },
+                "boygr.antigravityAccountSwitcher.activeAccountPollSeconds": {
+                    "type": "integer",
+                    "default": 30,
+                    "minimum": 0,
+                    "markdownDescription": "How often (seconds) to re-check which account is active while the panel is visible, so external account switches are detected. `0` disables polling. Takes effect when the panel is reopened."
                 },
                 "boygr.antigravityAccountSwitcher.autoRefreshIntervalMinutes": {
                     "type": "integer",

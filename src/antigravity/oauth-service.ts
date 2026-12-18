@@ -1,6 +1,7 @@
 import * as http from "node:http";
 import * as vscode from "vscode";
 import { Logger } from "./logger";
+import { askChoice } from "./ui-prompt";
 
 // Obfuscated at runtime to prevent automated Git push scanners from false-flagging
 // standard public desktop application client credentials.
@@ -55,6 +56,8 @@ export interface OAuthLoginOptions {
     cancellationToken?: vscode.CancellationToken;
     timeoutMs?: number;
     skipTosWarning?: boolean;
+    /** "ask" (default) shows a dialog; "copy"/"open" skip it. */
+    urlAction?: "ask" | "copy" | "open";
 }
 
 class OAuthServer {
@@ -325,9 +328,37 @@ export class OAuthService {
             authUrl.searchParams.append("prompt", "select_account consent");
             authUrl.searchParams.append("include_granted_scopes", "true");
 
-            // Open user's default browser
-            Logger.info(`Opening Google OAuth authorization page in default browser...`);
-            await vscode.env.openExternal(vscode.Uri.parse(authUrl.toString()));
+            // Let the user decide how to open the sign-in page instead of launching the browser blindly.
+            let urlAction = options?.urlAction ?? "ask";
+            if (urlAction === "ask") {
+                const choice = await askChoice({
+                    title: "Sign in with Google",
+                    message:
+                        "Open the sign-in page in your default browser, or copy the link and paste it into the browser or profile you prefer. " +
+                        "The link works on this computer only.",
+                    actions: [
+                        { id: "cancel", label: "Cancel" },
+                        { id: "copy", label: "Copy Link" },
+                        { id: "open", label: "Open Browser", primary: true },
+                    ],
+                });
+
+                if (choice !== "copy" && choice !== "open") {
+                    throw new Error("OAuth sign-in cancelled by user.");
+                }
+                urlAction = choice;
+            }
+
+            if (urlAction === "copy") {
+                await vscode.env.clipboard.writeText(authUrl.toString());
+                Logger.info("Google OAuth link copied to clipboard; waiting for authorization...");
+                void vscode.window.showInformationMessage(
+                    "Sign-in link copied. Paste it into your preferred browser and finish signing in; waiting for confirmation...",
+                );
+            } else {
+                Logger.info(`Opening Google OAuth authorization page in default browser...`);
+                await vscode.env.openExternal(vscode.Uri.parse(authUrl.toString()));
+            }
 
             // Wait for authorization code
             const code = await server.waitForAuthCode(options);

@@ -678,6 +678,16 @@ function readHasToken(
         }
     }
 
+    // Proto3 JSON serialization omits boolean fields whose value is `false` (the default),
+    // returning `{}` when no auth token is present.
+    if (
+        response &&
+        typeof response === "object" &&
+        Object.keys(response).length === 0
+    ) {
+        return false;
+    }
+
     throw new Error(
         "HasAuthToken response did not contain a recognized boolean field."
     );
@@ -1417,6 +1427,31 @@ export function formatAccountPlan(
     const cleanTier = safeExtractString(g1Tier);
     const proFlag = isPro === true;
 
+    // Prioritize explicit Google One / userTier IDs (e.g. g1-plus-tier, g1-ultra-tier)
+    // because Antigravity's planStatus.planInfo.planName reports "Pro" for Plus accounts too.
+    if (cleanTier) {
+        const upper = cleanTier.toUpperCase();
+        if (upper.includes("ULTRA")) {
+            return "Google AI Ultra";
+        }
+        if (
+            upper.includes("PLUS") ||
+            upper.includes("AI_PREMIUM") ||
+            upper.includes("PREMIUM")
+        ) {
+            return "Google AI Plus";
+        }
+        if (upper.includes("PRO")) {
+            return "Google AI Pro";
+        }
+        if (upper.includes("ENTERPRISE")) {
+            return "Google AI Enterprise";
+        }
+        if (upper.includes("FREE") || upper.includes("STANDARD")) {
+            return "Google AI Free";
+        }
+    }
+
     if (cleanPlan) {
         const upper = cleanPlan.toUpperCase();
         if (upper.includes("ULTRA")) {
@@ -1446,26 +1481,6 @@ export function formatAccountPlan(
     }
 
     if (cleanTier) {
-        const upper = cleanTier.toUpperCase();
-        if (upper.includes("ULTRA")) {
-            return "Google AI Ultra";
-        }
-        if (
-            upper.includes("PLUS") ||
-            upper.includes("AI_PREMIUM") ||
-            upper.includes("PREMIUM")
-        ) {
-            return "Google AI Plus";
-        }
-        if (upper.includes("PRO")) {
-            return "Google AI Pro";
-        }
-        if (upper.includes("ENTERPRISE")) {
-            return "Google AI Enterprise";
-        }
-        if (upper.includes("FREE") || upper.includes("STANDARD")) {
-            return "Google AI Free";
-        }
         return cleanTier.replace(/^G1_TIER_/, "").replace(/_/g, " ");
     }
 
@@ -1544,8 +1559,8 @@ export async function getAntigravityCurrentAccount():
         const rawTier =
             safeExtractString(userStatus.g1Tier) ||
             safeExtractString(userStatus.tier) ||
-            safeExtractString(userTierObj?.name) ||
             safeExtractString(userTierObj?.id) ||
+            safeExtractString(userTierObj?.name) ||
             safeExtractString(userStatus.userTier) ||
             safeExtractString(userStatus.subscriptionTier) ||
             safeExtractString(planStatus?.planInfo?.teamsTier) ||

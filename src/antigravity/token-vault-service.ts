@@ -24,6 +24,8 @@ export interface VaultCredentialRecord {
 const VAULT_KEY_PREFIX = "antigravity.vault.token.";
 const VAULT_INDEX_KEY = "antigravity.vault.index";
 const TARGET_CREDENTIAL_NAME = "gemini:antigravity";
+// Newer agy builds (v1.6+) keep the live session in this target; it takes precedence.
+const UNIFIED_CREDENTIAL_NAME = "gemini:antigravity-unified";
 
 function normalizeEmail(email: string): string {
     return email.trim().toLowerCase();
@@ -64,7 +66,7 @@ export function extractEmailFromCredentialBlob(blobBase64?: string): string | un
                 return email;
             }
         }
-        const rawEmail = cred?.email || cred?.account_email || cred?.token?.email;
+        const rawEmail = cred?.id_token_email || cred?.email || cred?.account_email || cred?.token?.email;
         if (rawEmail && typeof rawEmail === "string") {
             return normalizeEmail(rawEmail);
         }
@@ -72,6 +74,23 @@ export function extractEmailFromCredentialBlob(blobBase64?: string): string | un
         // Ignore
     }
     return undefined;
+}
+
+/**
+ * Ensures the credential JSON carries the `unified` marker used by the
+ * `gemini:antigravity-unified` target. Returns the input unchanged on any parse issue.
+ */
+function withUnifiedFlag(blobBase64: string): string {
+    try {
+        const cred = JSON.parse(Buffer.from(blobBase64, "base64").toString("utf-8"));
+        if (cred && typeof cred === "object" && cred.unified !== true) {
+            cred.unified = true;
+            return Buffer.from(JSON.stringify(cred), "utf-8").toString("base64");
+        }
+    } catch {
+        // Keep original payload
+    }
+    return blobBase64;
 }
 
 function hasValidOAuthPayload(blobBase64?: string): boolean {
@@ -397,7 +416,12 @@ if (-not ([System.Management.Automation.PSTypeName]'WinCredVaultInterop').Type) 
 }
 
 $ptr = [IntPtr]::Zero
-if ([WinCredVaultInterop]::CredRead('${TARGET_CREDENTIAL_NAME}', 1, 0, [ref]$ptr) -and $ptr -ne [IntPtr]::Zero) {
+$found = $false
+foreach ($target in @('${UNIFIED_CREDENTIAL_NAME}', '${TARGET_CREDENTIAL_NAME}')) {
+    $ptr = [IntPtr]::Zero
+    if ([WinCredVaultInterop]::CredRead($target, 1, 0, [ref]$ptr) -and $ptr -ne [IntPtr]::Zero) { $found = $true; break }
+}
+if ($found) {
     $c = [System.Runtime.InteropServices.Marshal]::PtrToStructure($ptr, [type][WinCredVaultInterop+CREDENTIAL])
     $bytes = New-Object byte[] $c.CredentialBlobSize
     [System.Runtime.InteropServices.Marshal]::Copy($c.CredentialBlob, $bytes, 0, $c.CredentialBlobSize)
@@ -508,26 +532,31 @@ if (-not ([System.Management.Automation.PSTypeName]'WinCredVaultInterop').Type) 
     Add-Type -TypeDefinition $def
 }
 
-$b64 = '${blobBase64}'
 $userName = '${userName}'
 $persist = ${persist}
+$ok = $true
 
-$bytes = [Convert]::FromBase64String($b64)
-$blobPtr = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length)
-[System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $blobPtr, $bytes.Length)
+foreach ($entry in @(
+    @{ Target = '${UNIFIED_CREDENTIAL_NAME}'; B64 = '${withUnifiedFlag(blobBase64)}' },
+    @{ Target = '${TARGET_CREDENTIAL_NAME}'; B64 = '${blobBase64}' }
+)) {
+    $bytes = [Convert]::FromBase64String($entry.B64)
+    $blobPtr = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length)
+    [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $blobPtr, $bytes.Length)
 
-$c = New-Object WinCredVaultInterop+CREDENTIAL
-$c.Type = 1 # CRED_TYPE_GENERIC
-$c.TargetName = '${TARGET_CREDENTIAL_NAME}'
-$c.UserName = $userName
-$c.CredentialBlobSize = $bytes.Length
-$c.CredentialBlob = $blobPtr
-$c.Persist = $persist
+    $c = New-Object WinCredVaultInterop+CREDENTIAL
+    $c.Type = 1 # CRED_TYPE_GENERIC
+    $c.TargetName = $entry.Target
+    $c.UserName = $userName
+    $c.CredentialBlobSize = $bytes.Length
+    $c.CredentialBlob = $blobPtr
+    $c.Persist = $persist
 
-$success = [WinCredVaultInterop]::CredWrite([ref]$c, 0)
-[System.Runtime.InteropServices.Marshal]::FreeHGlobal($blobPtr)
+    if (-not [WinCredVaultInterop]::CredWrite([ref]$c, 0)) { $ok = $false }
+    [System.Runtime.InteropServices.Marshal]::FreeHGlobal($blobPtr)
+}
 
-if ($success) {
+if ($ok) {
     Write-Output "OK"
 } else {
     Write-Output "FAIL"
@@ -565,11 +594,11 @@ if ($success) {
 
         if (systemCred?.blobBase64) {
             const systemEmail = extractEmailFromCredentialBlob(systemCred.blobBase64);
-            // Capture systemCred if its token payload matches the target email,
-            // or if no email/id_token is embedded in a valid OAuth JSON payload on POSIX
+            // Capture systemCred only when its embedded identity matches the target email.
+            // On Windows an unidentifiable credential is never assigned to an arbitrary account.
             if (
                 (systemEmail && systemEmail === normalized) ||
-                (!systemEmail && hasValidOAuthPayload(systemCred.blobBase64))
+                (!systemEmail && process.platform !== "win32" && hasValidOAuthPayload(systemCred.blobBase64))
             ) {
                 validBlobBase64 = systemCred.blobBase64;
                 userName = systemCred.userName || "antigravity";
@@ -660,6 +689,8 @@ if ($success) {
                 expiry: expiryDate,
             },
             id_token: tokens.idToken || "",
+            id_token_email: normalized,
+            auth_method: "consumer",
         };
 
         const blobBase64 = Buffer.from(JSON.stringify(systemCredJson), "utf-8").toString("base64");
@@ -853,6 +884,14 @@ if ($success) {
         const record = await this.getCredentialRecord(normalized);
         if (!record) {
             return false;
+        }
+
+        // A saved blob that identifies a different account is contaminated and must not be used.
+        const blobEmail = extractEmailFromCredentialBlob(record.blobBase64);
+        if (blobEmail && blobEmail !== normalized) {
+            if (!(IdeStateService.isAntigravityIde() && record.ideState?.oauthToken && record.ideState?.userStatus)) {
+                return false;
+            }
         }
 
         if (IdeStateService.isAntigravityIde()) {

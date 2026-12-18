@@ -6,6 +6,7 @@ import {
     getAntigravityCurrentAccount,
     invalidateBackendSessionCache,
     reauthenticateAntigravity,
+    signInToAntigravity,
 } from "./hub-auth-client";
 import { detectRunningAgyHub } from "./hub-detector";
 import { findManagedAccount } from "./account-registry";
@@ -13,6 +14,7 @@ import { IdeStateService } from "./ide-state-service";
 import { OAuthService } from "./oauth-service";
 import { TokenVaultService } from "./token-vault-service";
 import { syncAntigravityUi } from "./ui-sync";
+import { askChoice } from "./ui-prompt";
 
 const execFileAsync = promisify(execFile);
 
@@ -126,7 +128,11 @@ export async function reauthenticateAndDetectAccount(
     let reauthError: unknown;
 
     try {
-        await reauthenticateAntigravity();
+        if (!beforeEmail) {
+            await signInToAntigravity();
+        } else {
+            await reauthenticateAntigravity();
+        }
     } catch (error) {
         reauthError = error;
     }
@@ -353,6 +359,7 @@ export async function switchAntigravityAccount(
 
             // Brief wait for process termination
             await delay(800);
+            invalidateBackendSessionCache();
 
             // Signal official Antigravity extension to immediately respawn agy process if supported
             await syncAntigravityUi().catch(() => undefined);
@@ -383,7 +390,8 @@ export async function switchAntigravityAccount(
                 afterEmail: target,
                 changed: true,
                 verified: true,
-                swappedInstantly: true,
+                // Backend did not pick up the new credentials live; a reload is required.
+                swappedInstantly: false,
                 requiresReload: true,
             };
         }
@@ -442,11 +450,73 @@ export async function switchAntigravityAccount(
         };
     }
 
-    // 3. Standard VS Code Fallback: Editor-based OAuth login
+    // 3. Standard VS Code Fallback: no usable saved credential for the target account.
+    // Ask the user how to sign in instead of opening the browser automatically.
+    const signInChoice = await askChoice({
+        title: "Quick re-login needed",
+        subject: targetEmail,
+        message:
+            "This account is still saved here. Google occasionally refreshes its sign-in security, " +
+            "which can require a quick re-login. Sign in once and future switches will be instant again.",
+        hint: "Copy Link uses direct Google sign-in, so you can paste it into any browser or profile.",
+        actions: [
+            { id: "cancel", label: "Cancel" },
+            { id: "copy", label: "Copy Link" },
+            { id: "browser", label: "Open Browser", primary: true },
+        ],
+    });
+
+    if (signInChoice !== "copy" && signInChoice !== "browser") {
+        return {
+            targetEmail: target,
+            beforeEmail,
+            afterEmail: beforeEmail,
+            changed: false,
+            verified: false,
+            swappedInstantly: false,
+        };
+    }
+
+    if (signInChoice === "copy" && options?.tokenVault?.isSupported()) {
+        const oauthResult = await OAuthService.login({
+            cancellationToken: options?.cancellationToken,
+            skipTosWarning: true,
+            urlAction: "copy",
+        });
+
+        if (normalizeEmail(oauthResult.profile.email) !== target) {
+            throw new Error(
+                `Expected to sign in as ${targetEmail}, but signed in to Google as ${oauthResult.profile.email}.`,
+            );
+        }
+
+        await options.tokenVault.saveAccountOAuthTokens(
+            target,
+            {
+                accessToken: oauthResult.tokens.accessToken,
+                refreshToken: oauthResult.tokens.refreshToken,
+                expiresIn: oauthResult.tokens.expiresIn,
+                idToken: oauthResult.tokens.idToken,
+            },
+            oauthResult.profile.picture,
+            options?.extensionContext,
+        );
+
+        // The credential is now vaulted: re-run the instant-switch path.
+        return await switchAntigravityAccount(targetEmail, {
+            ...options,
+            skipConfirm: true,
+        });
+    }
+
     let reauthError: unknown;
 
     try {
-        await reauthenticateAntigravity();
+        if (!beforeEmail) {
+            await signInToAntigravity();
+        } else {
+            await reauthenticateAntigravity();
+        }
     } catch (error) {
         reauthError = error;
     }

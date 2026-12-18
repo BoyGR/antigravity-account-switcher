@@ -334,17 +334,17 @@ export class QuotaMonitorService implements vscode.Disposable {
             const cleanName = this.cleanBucketLabel(single.bucketIdentifier);
             if (bestCandidate) {
                 const candidateName = bestCandidate.label || bestCandidate.email;
-                alertMsg = `Antigravity Account Switcher · Quota Low: ${cleanName} (${single.windowLabel}) is at ${single.remainingPercent}%. Switch to ${candidateName} (${bestCandidate.percent}% quota)?`;
+                alertMsg = `Quota Low: ${cleanName} (${single.windowLabel}) is at ${single.remainingPercent}%. Switch to ${candidateName} (${bestCandidate.percent}% quota)?`;
             } else {
-                alertMsg = `Antigravity Account Switcher · Quota Alert: ${cleanName} (${single.windowLabel}) is low (${single.remainingPercent}% remaining).`;
+                alertMsg = `Quota Alert: ${cleanName} (${single.windowLabel}) is low (${single.remainingPercent}% remaining).`;
             }
         } else {
             const summary = this.formatLowBucketsSummary(newLowBuckets);
             if (bestCandidate) {
                 const candidateName = bestCandidate.label || bestCandidate.email;
-                alertMsg = `Antigravity Account Switcher · Quota Low: ${summary}. Switch to ${candidateName} (${bestCandidate.percent}% quota)?`;
+                alertMsg = `Quota Low: ${summary}. Switch to ${candidateName} (${bestCandidate.percent}% quota)?`;
             } else {
-                alertMsg = `Antigravity Account Switcher · Quota Alert: ${summary}.`;
+                alertMsg = `Quota Alert: ${summary}.`;
             }
         }
 
@@ -583,9 +583,9 @@ export class QuotaMonitorService implements vscode.Disposable {
         let alertMsg: string;
         if (bestCandidate) {
             const candidateName = bestCandidate.label || bestCandidate.email;
-            alertMsg = `Antigravity Account Switcher · Quota Alert (${email}): ${combinedSummary}. Switch to ${candidateName} (${bestCandidate.percent}% available)?`;
+            alertMsg = `Quota Alert (${email}): ${combinedSummary}. Switch to ${candidateName} (${bestCandidate.percent}% available)?`;
         } else {
-            alertMsg = `Antigravity Account Switcher · Quota Alert (${email}): ${combinedSummary}.`;
+            alertMsg = `Quota Alert (${email}): ${combinedSummary}.`;
         }
 
         if (bestCandidate) {
