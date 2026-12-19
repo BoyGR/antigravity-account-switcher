@@ -2,6 +2,17 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
+## [2.1.7] - 2026-12-19
+
+### Improved
+- **Friendly Signed-Out Overview & Quick Switch CTA**:
+  - Replaced the raw `HasAuthToken response did not contain a recognized boolean field.` error in Overview with natural, localized copy (**No Account Signed In** / **Belum Ada Akun yang Login**).
+  - When saved accounts already exist, the Overview empty state now suggests switching to one of them and adds a **Switch Account** / **Ganti Akun** button that jumps straight to the **Accounts** tab.
+  - Mapped unrecognized `HasAuthToken` response errors in `formatFriendlyUiError()` so internal RPC parsing text never leaks into the UI.
+- **Clearer Account vs. Label Separation in Quota Matrix History**:
+  - Always display the account's actual display name (or email prefix) in the **Account** column of both **Account Comparison** and **Daily Snapshot Log**, instead of letting labels like `Personal` replace the account name.
+  - Render custom labels as a distinct compact badge pill alongside the account name and show the email address underneath in **Daily Snapshot Log** so accounts sharing the same display name remain unambiguous.
+
 ## [2.1.6] - 2026-12-19
 
 ### Fixed & Added

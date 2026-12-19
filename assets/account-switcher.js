@@ -270,6 +270,12 @@
         ) {
             return t("networkConnectionError");
         }
+        if (
+            lower.includes("hasauthtoken response did not contain") ||
+            lower.includes("recognized boolean field")
+        ) {
+            return "";
+        }
         return errorMessage;
     }
 
@@ -437,10 +443,16 @@
                 "Cancel",
 
             noAccountConnected:
-                "No Account Connected",
+                "No Account Signed In",
 
             signInHint:
-                "Sign in through the official Google Antigravity IDE/extension, then capture your session locally.",
+                "Antigravity doesn't have an active account right now. Sign in with Google to start using Antigravity and monitoring your quotas.",
+
+            signInHintWithSaved:
+                "Antigravity doesn't have an active account right now. Switch to one of your {count} saved accounts, or sign in with Google.",
+
+            switchAccountBtn:
+                "Switch Account",
 
             saveCurrent:
                 "Save Current",
@@ -1099,10 +1111,16 @@
                 "Batal",
 
             noAccountConnected:
-                "Belum Ada Akun Terhubung",
+                "Belum Ada Akun yang Login",
 
             signInHint:
-                "Masuk melalui Google Antigravity IDE/ekstensi resmi, lalu tangkap sesi secara lokal.",
+                "Saat ini belum ada akun aktif di Antigravity. Masuk dengan Google untuk mulai menggunakan Antigravity dan memantau kuota.",
+
+            signInHintWithSaved:
+                "Saat ini belum ada akun aktif di Antigravity. Coba beralih ke salah satu dari {count} akun tersimpan, atau masuk dengan Google.",
+
+            switchAccountBtn:
+                "Ganti Akun",
 
             saveCurrent:
                 "Simpan Akun Aktif",
@@ -5630,7 +5648,11 @@
                 recs.length > 0
                     ? Math.min(...recs.map(r => r.lowestRemainingPercent))
                     : null;
-            const displayName = account.label || account.displayName || account.email.split("@")[0];
+            const accountName = account.displayName || account.email.split("@")[0];
+            const accountLabel = (account.label || "").trim();
+            const showLabelBadge =
+                Boolean(accountLabel) &&
+                accountLabel.toLowerCase() !== accountName.toLowerCase();
 
             const sparkBars = recs
                 .slice(-14)
@@ -5650,7 +5672,8 @@
 
             return {
                 account,
-                displayName,
+                displayName: accountName,
+                accountLabel: showLabelBadge ? accountLabel : "",
                 recs,
                 avg,
                 min,
@@ -5665,11 +5688,18 @@
                 dailyRows.push({
                     date: r.date,
                     displayName: item.displayName,
+                    accountLabel: item.accountLabel,
+                    email: item.account.email,
                     pct: r.lowestRemainingPercent,
                 });
             }
         }
-        dailyRows.sort((a, b) => b.date.localeCompare(a.date) || a.displayName.localeCompare(b.displayName));
+        dailyRows.sort(
+            (a, b) =>
+                b.date.localeCompare(a.date) ||
+                a.displayName.localeCompare(b.displayName) ||
+                a.email.localeCompare(b.email),
+        );
 
         return `
             <div class="matrix-history-wrap">
@@ -5722,7 +5752,10 @@
                                         row => `
                                     <tr>
                                         <td>
-                                            <div class="matrix-hist-acc">${escapeHtml(row.displayName)}</div>
+                                            <div class="matrix-hist-acc-row">
+                                                <span class="matrix-hist-acc">${escapeHtml(row.displayName)}</span>
+                                                ${row.accountLabel ? `<span class="matrix-hist-label-pill">${escapeHtml(row.accountLabel)}</span>` : ""}
+                                            </div>
                                             <div class="matrix-hist-email secondary-text">${escapeHtml(row.account.email)}</div>
                                         </td>
                                         <td>${renderPlanBadge(row.account) || '<span class="secondary-text">-</span>'}</td>
@@ -5766,7 +5799,13 @@
                                         r => `
                                     <tr>
                                         <td>${escapeHtml(r.date)}</td>
-                                        <td>${escapeHtml(r.displayName)}</td>
+                                        <td>
+                                            <div class="matrix-hist-acc-row">
+                                                <span class="matrix-hist-acc">${escapeHtml(r.displayName)}</span>
+                                                ${r.accountLabel ? `<span class="matrix-hist-label-pill">${escapeHtml(r.accountLabel)}</span>` : ""}
+                                            </div>
+                                            <div class="matrix-hist-email secondary-text">${escapeHtml(r.email)}</div>
+                                        </td>
                                         <td><strong>${r.pct}%</strong></td>
                                     </tr>
                                 `,
@@ -7445,10 +7484,15 @@
         }
         if (!state.current) {
             const isOffline = state.connectionState === "offline";
+            const savedCount = (state.accounts || []).length;
+            const friendlyError = formatFriendlyUiError(state.error);
             const emptyTitle = isOffline ? t("antigravityOffline") : t("noAccountConnected");
             const emptyDesc = isOffline
                 ? t("antigravityOfflineHint")
-                : formatFriendlyUiError(state.error) || t("signInHint");
+                : friendlyError ||
+                  (savedCount > 0
+                      ? t("signInHintWithSaved").replace("{count}", String(savedCount))
+                      : t("signInHint"));
 
             return `
                 <div class="lp-section lp-empty-state">
@@ -7459,6 +7503,13 @@
                             ${icon("refresh")}
                             <span>${escapeHtml(t("refresh"))}</span>
                         </button>
+                        ${
+                            !isOffline && savedCount > 0
+                                ? `<button type="button" class="btn secondary-btn compact" data-action="set-tab" data-tab="accounts" ${isBusy() ? "disabled" : ""}>
+                            <span>${escapeHtml(t("switchAccountBtn"))}</span>
+                        </button>`
+                                : ""
+                        }
                         <button type="button" class="btn primary-btn compact" data-action="add" ${isBusy() ? "disabled" : ""}>
                             ${icon("plus")}
                             <span>${escapeHtml(t("signInGoogle"))}</span>
