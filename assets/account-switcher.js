@@ -5025,7 +5025,7 @@
         let summaryKind = "healthy";
         let summaryText = t("ready");
 
-        if (conn === "connecting" || checking) {
+        if (conn === "connecting" || (checking && conn !== "connected")) {
             summaryKind = "connecting";
             summaryText = t("connecting");
         } else if (conn === "not_installed") {
@@ -6844,7 +6844,7 @@
                                 <span class="add-method-badge recommended">Recommended</span>
                             </div>
                             <p class="add-method-desc">
-                                Requires the official <strong>Google Antigravity IDE</strong> or <strong>Antigravity extension</strong> to be installed and signed in on this device. Captures &amp; vaults your active session locally (ToS-safe, no third-party OAuth).
+                                Saves your currently active session from the official <strong>Google Antigravity IDE</strong> or <strong>Antigravity extension</strong> locally (ToS-safe, no third-party OAuth). To add another account, sign out and sign into it in Antigravity first, then capture it here.
                             </p>
                         </button>
 
@@ -7286,7 +7286,7 @@
 
         let summaryKind = "healthy";
         let summaryText = t("ready");
-        if (conn === "connecting" || checking) {
+        if (conn === "connecting" || (checking && conn !== "connected")) {
             summaryKind = "connecting";
             summaryText = t("connecting");
         } else if (conn === "not_installed") {

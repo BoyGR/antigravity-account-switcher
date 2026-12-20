@@ -70,6 +70,18 @@ class OAuthServer {
         return this.currentPort;
     }
 
+    public close(): void {
+        if (this.server) {
+            try {
+                this.server.close();
+            } catch {
+                // Ignore
+            }
+            this.server = null;
+        }
+        this.currentPort = null;
+    }
+
     public async waitForAuthCode(
         options?: OAuthLoginOptions,
     ): Promise<string> {
@@ -92,14 +104,7 @@ class OAuthServer {
                     cancellationListener.dispose();
                     cancellationListener = undefined;
                 }
-                if (this.server) {
-                    try {
-                        this.server.close();
-                    } catch {
-                        // Ignore
-                    }
-                    this.server = null;
-                }
+                this.close();
             };
 
             if (options?.cancellationToken?.isCancellationRequested) {
@@ -376,6 +381,8 @@ export class OAuthService {
         } catch (error) {
             Logger.error("Google OAuth sign-in flow failed.", error);
             throw error;
+        } finally {
+            server.close();
         }
     }
 
