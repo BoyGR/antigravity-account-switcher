@@ -2,6 +2,15 @@
 
 All notable changes to the **Antigravity Account Switcher** extension will be documented in this file.
 
+## [2.1.8] - 2026-12-21
+
+### Fixed & Improved
+- **OAuth Loopback Port Leak on Cancel/Error** (thanks `@Shaunakrane914`, PR #17):
+  - Added `OAuthServer.close()` and invoked it inside `finally` in `OAuthService.login()` so cancelling the sign-in dialog or hitting a `clipboard`/`openExternal` error always releases loopback ports `9120–9124`.
+- **Clearer Add Account & Status Indicator Copy** (PR #17):
+  - Clarified **Capture Active Session** in the Add Account modal so it's clear users must sign out and sign into the new account in the official Antigravity IDE/extension first.
+  - Prevented the top bar and runtime status pill from flipping back to **Connecting…** during background refreshes when already connected.
+
 ## [2.1.7] - 2026-12-19
 
 ### Improved
